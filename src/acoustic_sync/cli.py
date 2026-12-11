@@ -19,6 +19,21 @@ def _common(parser):
     parser.add_argument("--workers", type=int, default=Config().workers)
     parser.add_argument("--timeout", type=float, default=3600)
     parser.add_argument("--min-overlap", type=float, default=1)
+    parser.add_argument("--asr-mode", choices=("off", "faster-whisper"), default="faster-whisper",
+                        help="Text stage: 'off' restores the purely acoustic workflow (A-9)")
+    parser.add_argument("--asr-model", default="small", help="ASR model identifier (default: small)")
+    parser.add_argument("--asr-device", default="cpu", help="ASR device, e.g. cpu or cuda (default: cpu)")
+    parser.add_argument("--asr-language", default="auto", help="Transcription language or 'auto' (default: auto)")
+    parser.add_argument("--min-similarity", "--min_similarity", type=float, default=0.8,
+                        help="Text-match threshold in 0..1 (default: 0.8)")
+    parser.add_argument("--acoustic-fallback", "--acoustic_fallback", action="store_true",
+                        help="Also search unmatched sources acoustically (default: off)")
+    parser.add_argument("--cache-dir", type=Path, default=None,
+                        help="Transcript cache directory (default: Config cache_dir)")
+    parser.add_argument("--cache-limit-bytes", type=int, default=None,
+                        help="Transcript cache limit in bytes; 0 = unlimited (default: 20 GiB)")
+    parser.add_argument("--no-cache", dest="cache_enabled", action="store_false",
+                        help="Disable transcript caching")
     parser.add_argument("--keep-temp", action="store_true")
     parser.add_argument("--cancel-file", type=Path, help=argparse.SUPPRESS)
     parser.add_argument("--verbose", action="store_true")
@@ -56,6 +71,9 @@ def parser():
     serve.add_argument("--state-dir", type=Path)
     serve.add_argument("--open-browser", action="store_true", help="Open the UI when the server is ready")
     sub.add_parser("doctor", help="Check runtime and required executables")
+    clear_cache = sub.add_parser("clear-cache", help="Remove cached stage-1 transcripts (never touches media)")
+    clear_cache.add_argument("--cache-dir", type=Path, default=None,
+                             help="Cache directory to clear (default: Config cache_dir)")
     return root
 
 
@@ -85,8 +103,24 @@ def main(argv=None):
                     result["dependencies"][package] = importlib.metadata.version(package)
                 except importlib.metadata.PackageNotFoundError:
                     result["dependencies"][package] = None
+            config = Config()
+            try:
+                asr_version = importlib.metadata.version("faster-whisper")
+            except importlib.metadata.PackageNotFoundError:
+                asr_version = None
+            result["asr"] = {"mode": config.asr_mode, "model": config.asr_model,
+                             "device": config.asr_device, "language": config.asr_language,
+                             "library_version": asr_version, "available": asr_version is not None,
+                             "cache_dir": config.cache_dir, "cache_enabled": config.cache_enabled,
+                             "cache_limit_bytes": config.cache_limit_bytes}
             print(json.dumps(result, indent=2, ensure_ascii=False))
             return 0 if all(v["path"] for v in result["tools"].values()) and all(result["dependencies"].values()) else 1
+        if args.command == "clear-cache":
+            from acoustic_sync.asr.cache import TranscriptCache
+            config = Config(cache_dir=str(args.cache_dir)) if args.cache_dir else Config()
+            removed = TranscriptCache.from_config(config).clear()
+            print(json.dumps({"removed_entries": removed, "cache_dir": config.cache_dir}, ensure_ascii=False))
+            return 0
         if args.command == "serve":
             try:
                 from acoustic_sync.web.server import run_server
@@ -107,9 +141,18 @@ def main(argv=None):
             summary = export_xml(read_json(args.sync_map, "sync_map"), args.output_xml, fps=args.fps, width=args.width, height=args.height)
             print(json.dumps(summary, indent=2))
             return 0
+        cache_overrides = {}
+        if args.cache_dir is not None:
+            cache_overrides["cache_dir"] = str(args.cache_dir)
+        if args.cache_limit_bytes is not None:
+            cache_overrides["cache_limit_bytes"] = args.cache_limit_bytes
         config = Config(sample_rate=args.sample_rate, confidence_threshold=args.confidence_threshold,
                         workers=args.workers, timeout=args.timeout, fps=getattr(args, "fps", "25"),
-                        keep_temp=args.keep_temp, min_overlap=args.min_overlap)
+                        keep_temp=args.keep_temp, min_overlap=args.min_overlap,
+                        asr_mode=args.asr_mode, asr_model=args.asr_model, asr_device=args.asr_device,
+                        asr_language=args.asr_language, min_similarity=args.min_similarity,
+                        acoustic_fallback=args.acoustic_fallback, cache_enabled=args.cache_enabled,
+                        **cache_overrides)
         if args.command in ("run", "extract") and (not shutil.which("ffmpeg") or not shutil.which("ffprobe")):
             raise ValueError("FFmpeg and FFprobe must be available on PATH. Run acoustic-sync doctor.")
         if args.command == "run":

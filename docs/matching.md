@@ -12,6 +12,14 @@ This describes the `matching/*.py` implementation. See [development](development
 
 Hash indexing avoids mandatory full correlation of every pair, but common hashes and noisy/repetitive recordings can still be expensive. Bounded candidates, windows, workers and timeouts need measured stress tests. No universal speed or memory bound is claimed.
 
+## Text-pair narrowing (R-018)
+
+When the acoustic stage receives `text_pairs` from a validated `text_matches` artifact, the search is narrowed to the artifact instead of the whole manifest (`matching/narrowing.py`): only the source pairs named there are fingerprinted (with `config.acoustic_fallback` off, the default), and hash-join hypotheses survive only inside the predicted offset window `(a_start_s - b_start_s) * sample_rate ± text_pad_seconds` (default 2.0 s, `config.text_pad_seconds`). The window is orientation-aware: a record `a_id=X, b_id=Y` expects `(text_start(X) - text_start(Y)) * sample_rate`, matching the `pos(b) = pos(a) + offset_samples` convention. Text similarity never influences confidence; the gates, thresholds and ambiguity checks are unchanged. Text pairs with no surviving acoustic record are recorded in `matches` as rejected (`accepted=false`, reason `text_pair_not_confirmed_acoustically`). With no text pairs (stage 2 off, `asr_mode=off`) behaviour is identical to the full search; with `acoustic_fallback=True`, sources absent from the artifact also keep the full search.
+
+## Text-stage complete mode (zero text misses)
+
+The three stage-2 truncation parameters — `max_pairs_per_source`, `candidate_limit` and `max_postings_per_ngram` (`config.py`) — default to `None`, i.e. **complete mode**: no per-source cap, no candidate cap, no posting cap. The guarantee is relative to `min_similarity` and holds within one run: every window pair whose character n-gram Dice similarity reaches `min_similarity` is found; the text stage drops nothing above the threshold. Identical `(media_id, text)` queries are served from a cache, so duplicate transcripts are scored once. The price is quadratic work on duplicate-heavy corpora: for a one-day run (10-20 h of source) complete mode measures 10-24 s and <400 MB. To restore truncation, set integer values for these parameters through the Python `Config` API (they are not exposed as CLI flags or web-form fields); the zero-miss guarantee then no longer applies, and the changed parameter tuple invalidates older stage-2 artifacts via `reuse_key`.
+
 ## Local FFT verification
 
 `refinement.py` centers windows on the selected fingerprint landmarks, clips their positions to the overlapping region, and deduplicates coincident positions. Without landmarks it falls back to seven evenly spaced positions. Each window is nominally 0.5 seconds, shortened when overlap requires it; windows shorter than 0.25 seconds are rejected. The search radius is +/-0.12 seconds around the candidate offset.

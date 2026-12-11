@@ -43,12 +43,23 @@ Extraction checks late cancellation after workers finish and before producing th
 | `--sample-rate` | Matching reference rate: 22050 default, or 11025. |
 | `--timeout` | Positive processing timeout in seconds; config default 3600. |
 | `--min-overlap` | Positive minimum verification overlap in seconds; config default 1.0. |
+| `--asr-mode` | Text stage: `faster-whisper` (default) runs transcription and text matching; `off` restores the previous purely acoustic workflow (A-9). |
+| `--asr-model` | ASR model identifier; default `small`. |
+| `--asr-device` | ASR device, e.g. `cpu` (default) or `cuda`. |
+| `--asr-language` | Transcription language; default `auto` (detected per source). |
+| `--min-similarity` | Text-match threshold in 0..1; default `0.8`. Accepts `--min_similarity` as an alias. |
+| `--acoustic-fallback` | Also search unmatched sources acoustically; default off. Alias `--acoustic_fallback`. |
+| `--cache-dir` | Transcript cache directory; default is the `Config` value (`./.acoustic-sync-cache/transcripts`). |
+| `--cache-limit-bytes` | Transcript cache byte limit; `0` = unlimited; default 20 GiB. |
+| `--no-cache` | Disable transcript caching for the run. |
 | `--width`, `--height` | Export sequence dimensions; do not change source media. |
 | `--cancel-file` | Cooperative cancellation signal path; creating the file requests cancellation. Use a fresh absent path per run and see final command help for scope. |
 | `--verbose` | More diagnostic logging. |
 | `--port` | Port for `serve`; CLI and launcher default is 8765. |
 
 Only supply options supported by the relevant subcommand. Width/height and FPS describe the export sequence; they do not resample audio or correct drift.
+
+The text-stage options (`--asr-mode`, `--asr-model`, `--asr-device`, `--asr-language`, `--min-similarity`, `--acoustic-fallback`, `--no-cache`, `--cache-dir`, `--cache-limit-bytes`) apply to `run`, `extract` and `match` and use the same names and defaults as the web form; CLI and UI values never diverge. By default the text stage is enabled (`--asr-mode faster-whisper`, fallback off); if the ASR backend is not installed, the run degrades to the acoustic path with a diagnostic in `run_report.json` (`doctor` shows the ASR state). `--asr-mode off` reproduces the previous purely acoustic behaviour.
 
 Processing options apply to `run`, `extract`, and `match`; `export` accepts only its sync map, output, FPS and dimension options. `match --fps` supplies the frame-based drift tolerance. `serve --state-dir` optionally selects a web job-state directory. The internal `--cancel-file` option is accepted by processing commands but hidden from help.
 
@@ -79,7 +90,7 @@ Paths with spaces must be quoted. These options forward directly to `serve --sta
 
 Click **Browse** beside the source folder to navigate Home, drives, and folders, then click **Use folder**. For the output, browse to an existing destination folder, enter an XML filename (or select an existing XML), and confirm the selection. Selecting a destination does not write anything until you start the job. Paths can still be pasted directly. Choosing a source folder (or committing a typed source path) fills the output with `<source>/timeline.xml`; you can then change the output manually. The picker lists local folders without uploading your media.
 
-Select a common frame rate from the dropdown, or choose **Custom** to type an exact rate or fraction such as `30000/1001`. NTSC presets use exact rational rates internally. All form settings (source and output paths, preset or Custom FPS, confidence threshold, and workers) are saved as you edit and restored from browser local storage across sessions on the same browser profile and server address/port. A manually chosen output is restored unchanged. Clearing browser storage resets these preferences; blocked storage does not prevent using the form. The UI displays confidence on the 0-100 scale. Its match metric counts accepted matches. Alignment rows show each file, reference, signed offset, group and confidence; a separate orphan table shows recordings needing review. A partial job displays completed export progress with a review notice rather than a runtime-failure message.
+Select a common frame rate from the dropdown, or choose **Custom** to type an exact rate or fraction such as `30000/1001`. NTSC presets use exact rational rates internally. The launch form also has a **Min similarity** field (0-1, step 0.01, default 0.8) for the text-match threshold and an **Also search unmatched sources acoustically** checkbox, which is off by default; both are validated before a job starts and are forwarded to the pipeline like their CLI counterparts. All form settings (source and output paths, preset or Custom FPS, confidence threshold, workers, min similarity and the acoustic-fallback checkbox) are saved as you edit and restored from browser local storage across sessions on the same browser profile and server address/port. A manually chosen output is restored unchanged. Clearing browser storage resets these preferences; blocked storage does not prevent using the form. The UI displays confidence on the 0-100 scale. Its match metric counts accepted matches. Alignment rows show each file, reference, signed offset, group and confidence; a separate orphan table shows recordings needing review. A partial job displays completed export progress with a review notice rather than a runtime-failure message.
 
 ## Review results
 

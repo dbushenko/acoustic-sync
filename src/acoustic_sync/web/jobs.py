@@ -13,7 +13,8 @@ import time
 import uuid
 
 TERMINAL = {"completed", "partial", "failed", "cancelled", "interrupted"}
-ARTIFACTS = {"timeline.xml", "run_report.json", "media_manifest.json", "sync_map.json", "run.log"}
+ARTIFACTS = {"timeline.xml", "run_report.json", "media_manifest.json", "sync_map.json",
+             "transcripts.json", "run.log"}
 
 
 def read_json(path: Path):
@@ -181,7 +182,10 @@ class JobManager:
         command = [sys.executable, "-m", "acoustic_sync", "run", "--input_dir", job["input_dir"],
                    "--output_xml", str(output), "--fps", str(job["fps"]),
                    "--confidence-threshold", str(job["confidence_threshold"]),
-                   "--workers", str(job["workers"]), "--cancel-file", str(directory / "cancel")]
+                   "--workers", str(job["workers"]), "--cancel-file", str(directory / "cancel"),
+                   "--min-similarity", str(job.get("min_similarity", 0.8))]
+        if job.get("acoustic_fallback"):
+            command.append("--acoustic-fallback")
         try:
             output.parent.mkdir(parents=True, exist_ok=True)
             with (directory / "console.log").open("wb") as log:

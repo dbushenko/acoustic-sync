@@ -33,6 +33,8 @@ class JobRequest(BaseModel):
     fps: str = "25"
     confidence_threshold: float = Field(default=70, ge=0, le=100)
     workers: int = Field(default=2, ge=1, le=64)
+    acoustic_fallback: bool = False
+    min_similarity: float = Field(default=0.8, ge=0, le=1)
 
     @field_validator("fps", mode="before")
     @classmethod

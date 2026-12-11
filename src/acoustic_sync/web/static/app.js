@@ -85,7 +85,8 @@ $("job-form").addEventListener("submit", async event => {
   try {
     token = (await api("/api/session")).token;
     const values = Object.fromEntries(new FormData(event.target));
-    for (const key of ["confidence_threshold", "workers"]) values[key] = Number(values[key]);
+    for (const key of ["confidence_threshold", "workers", "min_similarity"]) values[key] = Number(values[key]);
+    values.acoustic_fallback = $("acoustic-fallback").checked;
     values.input_dir = values.input_dir.trim(); values.output_xml = values.output_xml.trim();
     const job = await api("/api/jobs", {method: "POST", body: JSON.stringify(values)});
     selected = job.id; render(job); await refresh();
@@ -108,6 +109,7 @@ try {
   if (settings?.version === 1 && settings.fields && typeof settings.fields === "object") {
     for (const field of $("job-form").elements) {
       const value = settings.fields[field.name];
+      if (field.type === "checkbox") { field.checked = value === "on"; continue; }
       if (field.name && typeof value === "string" && ["INPUT", "SELECT", "TEXTAREA"].includes(field.tagName)) field.value = value;
     }
   }

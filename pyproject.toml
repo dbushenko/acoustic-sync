@@ -12,6 +12,7 @@ dependencies = ["numpy==2.5.3", "scipy==1.18.1", "jsonschema==4.26.0"]
 
 [project.optional-dependencies]
 web = ["fastapi==0.141.1", "uvicorn==0.52.4"]
+asr = ["faster-whisper==1.2.1"]
 dev = ["pytest==9.1.1", "httpx==0.28.1", "psutil==7.2.2", "build==1.6.0"]
 
 [project.scripts]
@@ -25,4 +26,5 @@ acoustic_sync = ["schemas/*.json", "web/static/*", "web/static/**/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-markers = ["ffmpeg: integration test requiring ffmpeg and ffprobe"]
+markers = ["ffmpeg: integration test requiring ffmpeg and ffprobe",
+           "asr: integration test running the real faster-whisper engine (downloads model weights)"]

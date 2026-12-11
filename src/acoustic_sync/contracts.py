@@ -41,6 +41,31 @@ def validate(value: dict, kind: str) -> dict:
     integer_types = jsonschema.Draft202012Validator.TYPE_CHECKER.redefine("integer", lambda checker, instance: type(instance) is int)
     strict_validator = jsonschema.validators.extend(jsonschema.Draft202012Validator, type_checker=integer_types)
     strict_validator(schema).validate(value)
+    if kind == "transcript":
+        _validate_transcript(value)
+    elif kind == "text_matches":
+        _validate_text_matches(value)
+    else:
+        _validate_media(value, kind)
+    return value
+
+
+def _validate_text_matches(value: dict) -> None:
+    pairs = value["pairs"]
+    if value["statistics"]["pair_count"] != len(pairs):
+        raise ValueError("statistics.pair_count must equal the number of pairs")
+    for pair in pairs:
+        if pair["a_id"] == pair["b_id"]:
+            raise ValueError("text pairs must connect different sources (a_id != b_id)")
+        for prefix in ("a", "b"):
+            start, end = pair[f"{prefix}_start_s"], pair[f"{prefix}_end_s"]
+            if start < 0 or end < start:
+                raise ValueError("pair times must satisfy 0 <= start_s <= end_s")
+        if not 0.0 <= pair["similarity"] <= 1.0:
+            raise ValueError("similarity must be within 0..1")
+
+
+def _validate_media(value: dict, kind: str) -> None:
     if type(value["sample_rate"]) is not int:
         raise ValueError("sample_rate must be a JSON integer")
     ids = [m["id"] for m in value["media"]]
@@ -99,7 +124,29 @@ def validate(value: dict, kind: str) -> dict:
         assigned.extend(m["media_id"] for m in value["unmatched_clips"])
         if len(assigned) != len(set(assigned)) or set(assigned) != set(ids):
             raise ValueError("every media ID must occur once in groups or unmatched_clips")
-    return value
+
+
+def _validate_transcript(value: dict) -> None:
+    entries = [(item["media_id"], item["stream_index"]) for item in value["transcripts"]]
+    if len(entries) != len(set(entries)):
+        raise ValueError("duplicate transcript entries for media_id and stream_index")
+    for item in value["transcripts"]:
+        starts = []
+        for segment in item["segments"]:
+            start, end = segment["start_s"], segment["end_s"]
+            if start < 0 or end < start:
+                raise ValueError("segment times must satisfy 0 <= start_s <= end_s")
+            if starts and start < starts[-1]:
+                raise ValueError("transcript segment times must be nondecreasing")
+            starts.append(start)
+            word_starts = []
+            for word in segment.get("words", []):
+                word_start, word_end = word["start_s"], word["end_s"]
+                if word_start < 0 or word_end < word_start:
+                    raise ValueError("word times must satisfy 0 <= start_s <= end_s")
+                if word_starts and word_start < word_starts[-1]:
+                    raise ValueError("word times must be nondecreasing")
+                word_starts.append(word_start)
 
 
 def read_json(path: Path | str, kind: str) -> dict:

@@ -1,0 +1,209 @@
+{
+  "comparisons": {
+    "A_accepted": 18,
+    "A_acoustic_matches_all": 432,
+    "A_fingerprints": 3345157,
+    "B_accepted": 10,
+    "B_acoustic_matches_all": 10,
+    "B_fingerprints": 1854980,
+    "B_text_comparison_count": 11040,
+    "C_accepted": 18,
+    "C_acoustic_matches_all": 417,
+    "C_fingerprints": 3345157,
+    "C_text_comparison_count": 11040,
+    "naive_source_pairs": 190
+  },
+  "config_defaults": {
+    "acoustic_fallback": false,
+    "asr_device": "cpu",
+    "asr_language": "auto",
+    "asr_mode": "faster-whisper",
+    "asr_model": "small",
+    "cache_dir": "/home/dim/Work/acoustic/acoustic-sync/results/t11/cache",
+    "cache_enabled": true,
+    "cache_limit_bytes": 21474836480,
+    "confidence_threshold": 70.0,
+    "fps": "25",
+    "keep_temp": false,
+    "max_pairs_per_source": 5,
+    "min_overlap": 1.0,
+    "min_similarity": 0.8,
+    "sample_rate": 22050,
+    "text_overlap_seconds": 2.0,
+    "text_pad_seconds": 2.0,
+    "text_window_seconds": 10.0,
+    "timeout": 3600.0,
+    "workers": 4
+  },
+  "e1_regression": {
+    "baseline": {
+      "elapsed_seconds": 7.156,
+      "peak_rss_mib": 140.18
+    },
+    "report": {
+      "elapsed_seconds": 13.940403564003645,
+      "files": 100,
+      "groups": 20,
+      "logical_cpus": 16,
+      "peak_rss_mb": 151.484375,
+      "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43",
+      "processor": "",
+      "python": "3.14.4",
+      "scope": "Module B; deterministic 8-second mono PCM sources, 5 overlapping clips per group",
+      "source_duration_seconds": 800,
+      "statistics": {
+        "accepted_matches": 140,
+        "fingerprints": 158937,
+        "matching_seconds": 13.819040075002704,
+        "reference_streams": 100
+      },
+      "unmatched": 0
+    },
+    "skipped": false,
+    "wall_seconds": 20.276
+  },
+  "e2": {
+    "directory": "/home/dim/Work/acoustic/acoustic-sync/results/t11/e2",
+    "duration_range_minutes": [
+      5.0,
+      30.0
+    ],
+    "expected_offsets": 12,
+    "generation_seconds": 0.0,
+    "group_size": 3,
+    "max_offset_seconds": 45,
+    "num_sources": 20,
+    "seed": 20261210,
+    "total_audio_minutes": 281.07
+  },
+  "environment": {
+    "cpu_count": 16,
+    "machine": "x86_64",
+    "numpy": "2.5.3",
+    "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43",
+    "psutil": "7.2.2",
+    "python": "3.14.4",
+    "scipy": "1.18.1",
+    "total_ram_bytes": 14834647040
+  },
+  "generated_at_utc": "2026-12-10T18:00:06Z",
+  "m1_speed": {
+    "goal_3x": "target per A-11; acceptance decided after this measurement",
+    "speedup_B_vs_A": 3.289,
+    "speedup_C_vs_A": 1.007
+  },
+  "m2_m3": {
+    "A": {
+      "accepted_matches": 432,
+      "correct_fraction_abs": 1.0,
+      "correct_within_tolerance_abs": 12,
+      "correct_within_tolerance_signed": 0,
+      "expected_offsets": 12,
+      "false_cross_group_pairs": 0,
+      "found_offsets": 12,
+      "groups_expected": 6,
+      "groups_recovered": 6,
+      "max_abs_error_seconds": 0.0,
+      "mean_abs_error_seconds": 0.0,
+      "mean_signed_error_normalized_seconds": -21.333333333333332,
+      "pair_completeness": 1.0,
+      "sources_correct": 20,
+      "sources_correct_fraction": 1.0,
+      "sources_total": 20,
+      "statistics": {
+        "accepted_matches": 18,
+        "fingerprints": 3345157,
+        "matching_seconds": 1047.6781522509991,
+        "reference_streams": 20
+      },
+      "unmatched": 2
+    },
+    "B": {
+      "accepted_matches": 10,
+      "correct_fraction_abs": 0.5,
+      "correct_within_tolerance_abs": 6,
+      "correct_within_tolerance_signed": 0,
+      "expected_offsets": 12,
+      "false_cross_group_pairs": 0,
+      "found_offsets": 6,
+      "groups_expected": 6,
+      "groups_recovered": 4,
+      "max_abs_error_seconds": 0.0,
+      "mean_abs_error_seconds": 0.0,
+      "mean_signed_error_normalized_seconds": -44.333333333333336,
+      "pair_completeness": 0.5,
+      "sources_correct": 10,
+      "sources_correct_fraction": 0.5,
+      "sources_total": 20,
+      "statistics": {
+        "accepted_matches": 10,
+        "fingerprints": 1854980,
+        "matching_seconds": 314.48561801100004,
+        "reference_streams": 12
+      },
+      "unmatched": 8
+    },
+    "C": {
+      "accepted_matches": 417,
+      "correct_fraction_abs": 1.0,
+      "correct_within_tolerance_abs": 12,
+      "correct_within_tolerance_signed": 0,
+      "expected_offsets": 12,
+      "false_cross_group_pairs": 0,
+      "found_offsets": 12,
+      "groups_expected": 6,
+      "groups_recovered": 6,
+      "max_abs_error_seconds": 0.0,
+      "mean_abs_error_seconds": 0.0,
+      "mean_signed_error_normalized_seconds": -21.333333333333332,
+      "pair_completeness": 1.0,
+      "sources_correct": 20,
+      "sources_correct_fraction": 1.0,
+      "sources_total": 20,
+      "statistics": {
+        "accepted_matches": 18,
+        "fingerprints": 3345157,
+        "matching_seconds": 1037.7940996079997,
+        "reference_streams": 20
+      },
+      "unmatched": 2
+    }
+  },
+  "m4_cache": {
+    "B2_oracle_calls": 0,
+    "B2_transcription": {
+      "artifact": "/home/dim/Work/acoustic/acoustic-sync/results/t11/out-B2/transcripts.json",
+      "cache_hits": 20,
+      "cache_misses": 0,
+      "engine": "oracle-e2",
+      "model": "ground-truth",
+      "sources": 20
+    },
+    "B_transcription": {
+      "artifact": "/home/dim/Work/acoustic/acoustic-sync/results/t11/out-B/transcripts.json",
+      "cache_hits": 0,
+      "cache_misses": 20,
+      "engine": "oracle-e2",
+      "model": "ground-truth",
+      "sources": 20
+    },
+    "D_cache_limit": {
+      "limit_bytes": 65536,
+      "size_within_limit": true
+    },
+    "cache_dir_size_bytes_after_B": 453920,
+    "limit_enforcement_unit_tests": "tests/unit/test_asr.py (LRU eviction)",
+    "zero_asr_calls_on_rerun": true
+  },
+  "offline": {
+    "attempts": [],
+    "outgoing_connection_attempts": 0
+  },
+  "wall_seconds": {
+    "A_acoustic_off": 1049.3394204359938,
+    "B2_cache_rerun": 319.497191666007,
+    "B_text_narrowed": 319.04153270200186,
+    "C_fallback_on": 1042.1263040269987,
+    "D_cache_limit": 322.47646020999673
+  }
+}

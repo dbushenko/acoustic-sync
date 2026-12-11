@@ -12,6 +12,7 @@ This document defines the target behavior. Source inspection and automated or ma
 6. Preserve all readable media, including silent video and media whose reference extraction failed. Export every original audio stream/channel enabled. Unreadable media can only be reported as errors, not fabricated into playable clips.
 7. Export FCP7 xmeml version 4. Use rational frame rates, source rate for source in/out, sequence rate for timeline placement, and correct audio/video linking. Pack disconnected groups with two seconds between sections and mark `RELATIVE_TIMING_UNKNOWN`; append orphans under `NOT_SYNCED`.
 8. Provide CLI `run` (also the default command), `extract`, `match`, `export`, `serve`, and `doctor`, plus the local optional web UI. Exchange JSON artifacts between extraction, matching and export.
+9. Text-stage zero-miss guarantee (**accepted**, 2026-12-11): with the default complete mode (`max_pairs_per_source`, `candidate_limit`, `max_postings_per_ngram` = `None`), every text window pair whose similarity reaches `min_similarity` is found — no text-stage misses relative to the configured threshold, within one run. Verified by `scripts/verify_no_misses.py` and `scripts/scale_textmatch.py` (missing=0 on day10/day20). Truncation can be re-enabled by setting integer caps, at the cost of the guarantee; complete mode is quadratic on duplicate-heavy corpora (10-24 s, <400 MB for a 10-20 h day). See [matching](matching.md).
 
 ## Operational requirements
 

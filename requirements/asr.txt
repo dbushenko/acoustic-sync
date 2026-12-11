@@ -1,0 +1,16 @@
+# Optional ASR extra: faster-whisper (CTranslate2) closure on top of runtime.txt.
+# The base install stays ASR-free; import acoustic_sync never requires this file.
+-r runtime.txt
+faster-whisper==1.2.1
+av==19.0.2
+ctranslate2==4.9.2
+filelock==4.4.2
+flatbuffers==25.12.19
+fsspec==2026.9.0
+hf-xet==1.8.2
+huggingface-hub==2.6.0
+onnxruntime==1.32.0
+protobuf==7.37.0
+PyYAML==6.0.4
+tokenizers==0.23.3
+tqdm==4.70.1
