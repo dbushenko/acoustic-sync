@@ -6,14 +6,14 @@ INSTALL_SYSTEM_DEPS=0
 PYTHON_BIN="${PYTHON:-}"
 while (($#)); do
   case "$1" in
-    --profile) PROFILE="${2:?--profile requires runtime, web, or dev}"; shift 2 ;;
+    --profile) PROFILE="${2:?--profile requires runtime, web, dev, or asr}"; shift 2 ;;
     --python) PYTHON_BIN="${2:?--python requires an executable}"; shift 2 ;;
     --install-system-deps) INSTALL_SYSTEM_DEPS=1; shift ;;
-    -h|--help) echo 'Usage: bash scripts/install.sh [--profile runtime|web|dev] [--python /path/python3] [--install-system-deps]'; exit 0 ;;
+    -h|--help) echo 'Usage: bash scripts/install.sh [--profile runtime|web|dev|asr] [--python /path/python3] [--install-system-deps]'; exit 0 ;;
     *) echo "Unknown argument: $1" >&2; exit 2 ;;
   esac
 done
-case "$PROFILE" in runtime|web|dev) ;; *) echo 'Invalid profile' >&2; exit 2 ;; esac
+case "$PROFILE" in runtime|web|dev|asr) ;; *) echo 'Invalid profile' >&2; exit 2 ;; esac
 find_python() {
   local candidate
   if [[ -n "$PYTHON_BIN" ]]; then

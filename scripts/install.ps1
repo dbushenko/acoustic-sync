@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('runtime', 'web', 'dev')][string]$Profile = 'web',
+    [ValidateSet('runtime', 'web', 'dev', 'asr')][string]$Profile = 'web',
     [Alias('install-system-deps')][switch]$InstallSystemDeps,
     [string]$Python = ''
 )
