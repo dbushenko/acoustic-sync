@@ -2,7 +2,10 @@
 # The base install stays ASR-free; import acoustic_sync never requires this file.
 -r runtime.txt
 faster-whisper==1.2.1
-av==19.0.2
+# av 19.x removed the metadata_errors kwarg from av.open(), which faster-whisper
+# 1.2.1 passes in faster_whisper.audio.decode_audio -> TypeError on every file.
+# Keep av at 18.1.1 until faster-whisper catches up.
+av==18.1.1
 ctranslate2==4.9.2
 filelock==4.4.2
 flatbuffers==25.12.19
