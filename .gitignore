@@ -24,3 +24,4 @@ tmp_audio/
 *.log
 *.sqlite-wal
 *.sqlite-shm
+.acoustic-sync-cache/

@@ -15,7 +15,7 @@ The supplied reference is `E:\Work\multicam-src\multicam.xml`, representing 13 s
 | `dji/DJI_20260807185602_0013_D.MP4` | `clock_drift_or_inconsistent_offset` |
 | `r8/MVI_2029.MP4` | `no_acoustic_match` |
 
-The first three sources are the August DJI clips. Their rejection reason does not prove clock drift; inconsistent acoustic estimates can produce the same flag. All original audio channels are exported enabled. The full local suite passed 145 tests plus 28 subtests, and browser QA confirmed the partial-result UI; see the [validation report](validation-report.md). Manual channel routing and acoustic alignment checks in Premiere remain unperformed.
+The first three sources are the August DJI clips. Their rejection reason does not prove clock drift; inconsistent acoustic estimates can produce the same flag. All original audio channels are exported enabled. The full local suite passed 181 tests plus 28 subtests, and browser QA confirmed the partial-result UI; see the [validation report](validation-report.md). Manual channel routing and acoustic alignment checks in Premiere remain unperformed.
 
 ## Prepare
 

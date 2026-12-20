@@ -12,6 +12,16 @@ This describes the `matching/*.py` implementation. See [development](development
 
 Hash indexing avoids mandatory full correlation of every pair, but common hashes and noisy/repetitive recordings can still be expensive. Bounded candidates, windows, workers and timeouts need measured stress tests. No universal speed or memory bound is claimed.
 
+## Parallel matching and the fingerprint cache
+
+Matching uses worker processes when `config.workers > 1`. References are fingerprinted by a bounded process pool, then every reference stream's candidate search, refinement and scoring runs as a separate worker task. The effective pool size is `min(workers, reference count)`; `workers=1` executes the same functions in-process. Each stream still compares only with lower-numbered streams. Results are collected by stream ID and flattened before graph alignment, so worker completion order does not affect offsets, confidence or output order. The `workers` setting therefore bounds both extraction concurrency and matching concurrency.
+
+Fingerprint rows are cached per source reference in integer `hashes`/`times` arrays. The cache key is a SHA-256 over the cache format version, resolved source path, source size, source modification time, audio stream index, reference sample rate and the effective fingerprint settings. Entries live under `.acoustic-sync-cache/fingerprints` in the process working directory by default, are enabled by default and are bounded to 20 GiB by mtime-based LRU eviction. Writes are atomic; reads validate the key, format version, array types and dimensions. A missing, malformed or mismatched entry is treated as a miss and recomputed. Changing the source file, stream, rate or landmark settings selects a new key. `--no-fingerprint-cache` disables reads and writes, `--fingerprint-cache-dir` relocates the cache, and `clear-cache` removes only owned 64-hex `.npz` entries.
+
+The cache removes only the STFT/peak-pair computation. The SQLite index is still rebuilt for the run, and every candidate still goes through the unchanged local verification, confidence gates, ambiguity checks and graph constraints. Cache hits cannot make an otherwise rejected pair acceptable. The run statistics expose `fingerprinting_seconds`, `verification_seconds`, `fingerprint_cache_hits` and `fingerprint_cache_misses`; `matching_seconds` remains the total matching stage time.
+
+The per-reference worker collects all hash rows for its reference before writing the cache file, and the parent holds one cached entry while inserting it. At 22050 Hz this is roughly 11-12 MiB of arrays per audio hour. Memory therefore scales with the longest reference and the number of workers in addition to the per-process NumPy/SciPy footprint; lower `workers` on memory-constrained machines.
+
 ## Local FFT verification
 
 `refinement.py` centers windows on the selected fingerprint landmarks, clips their positions to the overlapping region, and deduplicates coincident positions. Without landmarks it falls back to seven evenly spaced positions. Each window is nominally 0.5 seconds, shortened when overlap requires it; windows shorter than 0.25 seconds are rejected. The search radius is +/-0.12 seconds around the candidate offset.
@@ -52,4 +62,4 @@ Each group records `relative_timing_known: false`: relationships to other groups
 
 Cover known positive/negative offsets, stream timestamp shifts, different sample rates, gain/noise changes, silence, periodic signals, minimal overlap, long clips, disconnected groups, inconsistent cycles, clock drift, no-audio video, and failed reference extraction. Check both accepted offsets and rejection behavior. See [development](development.md) for the CI scope.
 
-The saved sample sync map contains nine aligned media in two groups and four unmatched media. The matching-only benchmark records 100 eight-second sources, 20 groups and zero unmatched sources. The full local suite passed 145 tests plus 28 subtests; see the [validation report](validation-report.md). These results do not establish Premiere acceptance or calibrated real-world accuracy.
+The saved sample sync map contains nine aligned media in two groups and four unmatched media. The matching-only benchmark records 100 eight-second sources, 20 groups and zero unmatched sources. The full local suite passed 181 tests plus 28 subtests; see the [validation report](validation-report.md). These results do not establish Premiere acceptance or calibrated real-world accuracy.

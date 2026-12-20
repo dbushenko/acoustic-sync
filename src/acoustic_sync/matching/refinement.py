@@ -47,7 +47,7 @@ def refine(candidate: dict, a: dict, b: dict, sample_rate: int, cancel: Cancella
         if x is None or y is None:
             continue
         y -= np.mean(y)
-        energy_y = np.dot(y, y)
+        energy_y = float(np.sum(y * y))
         if energy_y < 1e-8:
             continue
         numerator = signal.correlate(x, y, mode="valid", method="fft")
@@ -82,7 +82,16 @@ def refine(candidate: dict, a: dict, b: dict, sample_rate: int, cancel: Cancella
     coverage = (max(positions)-min(positions)+window)/(high-low)
     drift_ppm = 0.0
     if max(positions) != min(positions):
-        drift_ppm = float(np.polyfit(np.array(positions)-positions[0], offsets-offsets[0], 1)[0]*1e6)
+        # Ordinary least-squares slope via centered sums avoids a BLAS/LAPACK
+        # call for this tiny diagnostic and keeps worker processes from
+        # oversubscribing BLAS threads when matching runs in parallel.
+        x = np.asarray(positions, dtype=np.float64)
+        y = np.asarray(offsets, dtype=np.float64)
+        x -= x.mean()
+        y -= y.mean()
+        denominator = np.sum(x * x)
+        if denominator:
+            drift_ppm = float((np.sum(x * y) / denominator) * 1e6)
     reason = "clock_drift_or_inconsistent_offset" if spread > frame_seconds else "verified"
     return {"verified": reason == "verified", "reason": reason, "offset_samples": median,
             "overlap_seconds": overlap, "overlap_start_samples": low, "overlap_end_samples": high,

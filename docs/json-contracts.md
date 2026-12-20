@@ -2,7 +2,7 @@
 
 The authoritative runtime schemas are packaged at `src/acoustic_sync/schemas/media_manifest.json` and `sync_map.json` and loaded through `importlib.resources`. Both use `schema_version: "1.0"`. Do not substitute a field named `version`. Application validation extends Draft 2020-12 with strict integer types and checks timing, metadata, IDs and reference relationships. Running an ordinary external schema validator alone does not reproduce all application checks.
 
-Integer fields require actual JSON integers: `1` is accepted where otherwise valid, while `1.0`, `true` and `"1"` are not interchangeable. This applies to schema integer fields, root/reference sample rates, and video index/dimensions. Config likewise requires integer sample rate/workers, a boolean keep-temp value, and non-boolean numeric timeout, minimum overlap and confidence.
+Integer fields require actual JSON integers: `1` is accepted where otherwise valid, while `1.0`, `true` and `"1"` are not interchangeable. This applies to schema integer fields, root/reference sample rates, and video index/dimensions. Config likewise requires integer sample rate/workers, boolean keep-temp and fingerprint-cache enablement values, a non-empty cache directory string when enabled, a non-negative integer cache byte limit, and non-boolean numeric timeout, minimum overlap and confidence.
 
 ## media_manifest
 
@@ -40,7 +40,7 @@ Each group requires `id`, `reference_id`, and at least two `members`. Each membe
 
 `aligned_clips` records `media_id`, `file_path`, `matched_to` (reference path), `matched_to_id`, signed `offset_samples` and `offset_seconds`, `confidence`, `group_id`, `indirect`, and `alignment_path`. Its offset is **start(file) - start(reference)** and may be negative. Group member offsets are a separate normalized representation: subtract the earliest signed offset in that group. Path confidence is the minimum edge score, with 100 for the reference itself. Groups also emit `relative_timing_known: false` for unknown inter-group timing.
 
-`unmatched_clips` entries require `media_id`, `file_path`, `confidence`, and `reason`. Detailed evidence keys remain extensible; consumers should tolerate additive keys. The engine additionally emits `config`, `warnings`, and `statistics` (fingerprints, reference streams, matching seconds and accepted match count).
+`unmatched_clips` entries require `media_id`, `file_path`, `confidence`, and `reason`. Detailed evidence keys remain extensible; consumers should tolerate additive keys. The engine additionally emits `config`, `warnings`, and `statistics` (fingerprints, reference streams, matching seconds, accepted match count, plus `fingerprinting_seconds`, `verification_seconds`, `fingerprint_cache_hits` and `fingerprint_cache_misses`).
 
 Media IDs and group IDs must be unique. Each group's reference must be one of its members. Every media ID must appear exactly once across group memberships and `unmatched_clips`; unknown, repeated and missing assignments are rejected. Do not silently drop unreadable entries from the JSON accounting: the exporter can explicitly report why it cannot create a playable clip. `aligned_clips` and `matches` are diagnostic/derived views rather than additional source occurrences.
 

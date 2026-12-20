@@ -1,25 +1,27 @@
 """Module B public entry: a manifest JSON in, self-contained sync-map JSON out."""
+from dataclasses import asdict
 from fractions import Fraction
 import logging
 from pathlib import Path
 import sqlite3
 import tempfile
 import time
+
 from acoustic_sync.config import Config
 from acoustic_sync.contracts import VERSION, atomic_json, read_json, validate
-from acoustic_sync.runtime import Cancellation, Cancelled
+from acoustic_sync.runtime import Cancellation
 from acoustic_sync.storage import protect_output
 from .alignment_graph import align
-from .candidates import candidates
-from .confidence import confidence
-from .fingerprints import fingerprint_chunks
+from .cache import FingerprintCache, fingerprint_cache_key, read_fingerprints
+from .fingerprints import settings_for_sample_rate
 from .index import FingerprintIndex
-from .refinement import refine
+from .tasks import fingerprint_reference, match_reference, open_readonly_index, run_tasks
 
 log = logging.getLogger("acoustic_sync.matching")
 
 
-def match(manifest_path: Path, sync_map_path: Path, config: Config, cancel: Cancellation | None = None, progress=None) -> dict:
+def match(manifest_path: Path, sync_map_path: Path, config: Config, cancel: Cancellation | None = None,
+          progress=None) -> dict:
     cancel = cancel or Cancellation()
     manifest = read_json(manifest_path, "media_manifest")
     sample_rate = manifest["sample_rate"]
@@ -31,61 +33,143 @@ def match(manifest_path: Path, sync_map_path: Path, config: Config, cancel: Canc
     warnings = []
     for source in media:
         path = Path(source["file_path"])
+        source_size = source.get("size")
+        source_mtime_ns = source.get("mtime_ns")
         if source["status"] != "error":
             if not path.exists():
                 raise ValueError(f"Source removed since extraction: {path}")
             stat = path.stat()
-            if stat.st_size != source.get("size", stat.st_size) or stat.st_mtime_ns != source.get("mtime_ns", stat.st_mtime_ns):
+            if source_size is None:
+                source_size = stat.st_size
+            if source_mtime_ns is None:
+                source_mtime_ns = stat.st_mtime_ns
+            if stat.st_size != source_size or stat.st_mtime_ns != source_mtime_ns:
                 raise ValueError(f"Source changed since extraction; run extract again: {path}")
+        elif source_size is None or source_mtime_ns is None:
+            try:
+                stat = path.stat()
+            except OSError:
+                stat = None
+            if stat is not None:
+                source_size = stat.st_size if source_size is None else source_size
+                source_mtime_ns = stat.st_mtime_ns if source_mtime_ns is None else source_mtime_ns
+        if source_size is None:
+            source_size = 0
+        if source_mtime_ns is None:
+            source_mtime_ns = 0
         for ref in source.get("references", []):
             if not Path(ref["wav_path"]).is_file():
                 raise ValueError(f"Reference WAV missing; rerun extract: {ref['wav_path']}")
-            references.append({**ref, "media_id": source["id"], "file_path": source["file_path"]})
+            references.append({**ref, "media_id": source["id"], "file_path": source["file_path"],
+                               "source_size": source_size, "source_mtime_ns": source_mtime_ns})
     temporary = tempfile.TemporaryDirectory(prefix="fingerprints-", dir=Path(manifest_path).resolve().parent)
     index = FingerprintIndex(Path(temporary.name) / "index.sqlite")
     index.connection.set_progress_handler(lambda: 1 if cancel.event.is_set() or (cancel.path and cancel.path.exists()) else 0, 10000)
     total_hashes = 0
     matches = []
+    cache_hits = 0
+    cache_misses = 0
     aliases = {"29.97": "30000/1001", "23.976": "24000/1001", "59.94": "60000/1001"}
     frame_seconds = 1 / float(Fraction(aliases.get(config.fps, config.fps)))
+    settings = settings_for_sample_rate(sample_rate)
+    settings_dict = asdict(settings)
+    cache = FingerprintCache.from_config(config)
+    workers = max(1, min(config.workers, max(1, len(references))))
+    cancel_path = str(cancel.path) if cancel.path else None
     try:
+        if cache.enabled and references:
+            try:
+                cache.cache_dir.mkdir(parents=True, exist_ok=True)
+            except OSError as error:
+                raise ValueError(f"Cannot create fingerprint cache directory {cache.cache_dir}: {error}") from error
+        fingerprint_started = time.monotonic()
+        pending = []
+        completed = 0
         for stream_id, ref in enumerate(references):
             cancel.check()
             index.add_stream(stream_id, ref["media_id"])
-            count = 0
-            tick = time.monotonic()
-            for rows in fingerprint_chunks(ref["wav_path"], sample_rate, cancel):
-                index.add(stream_id, rows, ref["origin_samples"])
-                count += len(rows)
-            total_hashes += count
-            log.info("Fingerprint %d/%d %s: %d hashes, %.0f hashes/s", stream_id+1, len(references),
-                     Path(ref["file_path"]).name, count, count/max(0.001,time.monotonic()-tick))
+            key = fingerprint_cache_key(ref["file_path"], ref["source_size"], ref["source_mtime_ns"],
+                                        ref["stream_index"], sample_rate, settings_dict)
+            ref["fingerprint_key"] = key
+            hit = cache.get(key) if cache.enabled else None
+            if hit is not None:
+                hashes, times = hit
+                index.add_arrays(stream_id, hashes, times, ref["origin_samples"])
+                total_hashes += len(hashes)
+                cache_hits += 1
+                completed += 1
+                log.info("Fingerprint cache hit %d/%d %s: %d hashes", completed, len(references),
+                         Path(ref["file_path"]).name, len(hashes))
+                if progress:
+                    progress("fingerprinting", completed, len(references), Path(ref["file_path"]).name)
+                continue
+            cache_misses += 1
+            output_path = cache.entry_path(key) if cache.enabled else Path(temporary.name) / f"fingerprints-{stream_id}.npz"
+            pending.append({"stream_id": stream_id, "wav_path": ref["wav_path"],
+                            "sample_rate": sample_rate, "settings": settings_dict,
+                            "output_path": str(output_path), "cache_key": key,
+                            "cancel_path": cancel_path})
+
+        def fingerprint_done(result):
+            nonlocal total_hashes, completed
+            stream_id = result["stream_id"]
+            ref = references[stream_id]
+            hashes, times = read_fingerprints(result["output_path"], ref["fingerprint_key"])
+            index.add_arrays(stream_id, hashes, times, ref["origin_samples"])
+            total_hashes += len(hashes)
+            completed += 1
+            if not cache.enabled:
+                Path(result["output_path"]).unlink(missing_ok=True)
+            log.info("Fingerprint %d/%d %s: %d hashes, %.0f hashes/s%s", completed, len(references),
+                     Path(ref["file_path"]).name, len(hashes),
+                     len(hashes) / max(0.001, result["seconds"]),
+                     " (computed)" if cache.enabled else "")
             if progress:
-                progress("fingerprinting", stream_id+1, len(references), Path(ref["file_path"]).name)
+                progress("fingerprinting", completed, len(references), Path(ref["file_path"]).name)
+
+        if pending:
+            run_tasks(fingerprint_reference, pending, workers, cancel, fingerprint_done)
         index.finalize()
+        index.connection.commit()
+        cache.evict()
+        fingerprinting_seconds = time.monotonic() - fingerprint_started
+        verification_started = time.monotonic()
+        payloads = []
         for stream_id, ref in enumerate(references):
-            cancel.check()
-            hypotheses = candidates(index, stream_id, sample_rate, cancel)
-            log.info("Matching %d/%d: %d fingerprint hypotheses", stream_id+1, len(references), len(hypotheses))
-            for candidate in hypotheses:
-                cancel.check()
-                other = references[candidate["b_stream"]]
-                evidence = refine(candidate, ref, other, sample_rate, cancel, frame_seconds)
-                score, reason = confidence(candidate, evidence, config.min_overlap)
-                accepted = reason == "verified" and score >= config.confidence_threshold
-                if reason == "verified" and not accepted:
-                    reason = "below_confidence_threshold"
-                record = {"a_id": ref["media_id"], "b_id": other["media_id"],
-                          "a_stream": ref["stream_index"], "b_stream": other["stream_index"],
-                          "offset_samples": evidence.get("offset_samples", candidate["offset_samples"]),
-                          "confidence": score, "accepted": accepted, "reason": reason,
-                          "evidence": {**candidate, **evidence}}
-                record["offset_seconds"] = record["offset_samples"]/sample_rate
-                matches.append(record)
-                log.info("Match %s -> %s offset=%+.6fs confidence=%.2f %s", Path(ref["file_path"]).name,
-                         Path(other["file_path"]).name, record["offset_seconds"], score, reason)
+            payloads.append({"index_path": str(Path(temporary.name) / "index.sqlite"),
+                             "stream_id": stream_id, "references": references,
+                             "sample_rate": sample_rate, "frame_seconds": frame_seconds,
+                             "min_overlap": config.min_overlap,
+                             "confidence_threshold": config.confidence_threshold,
+                             "cancel_path": cancel_path})
+        results = {}
+        matched = 0
+
+        def match_done(result):
+            nonlocal matched
+            results[result["stream_id"]] = result
+            matched += 1
             if progress:
-                progress("matching", stream_id+1, len(references), Path(ref["file_path"]).name)
+                progress("matching", matched, len(references),
+                         Path(references[result["stream_id"]]["file_path"]).name)
+
+        if payloads:
+            run_tasks(match_reference, payloads, workers, cancel, match_done,
+                      initializer=open_readonly_index,
+                      initargs=(str(Path(temporary.name) / "index.sqlite"),))
+        for stream_id, ref in enumerate(references):
+            result = results.get(stream_id)
+            if result is None:
+                raise RuntimeError(f"Missing matching result for stream {stream_id}")
+            log.info("Matching %d/%d: %d fingerprint hypotheses", stream_id + 1, len(references),
+                     result["hypotheses"])
+            for record in result["records"]:
+                matches.append(record)
+                other = references[record["b_stream"]]
+                log.info("Match %s -> %s offset=%+.6fs confidence=%.2f %s", Path(ref["file_path"]).name,
+                         Path(other["file_path"]).name, record["offset_seconds"], record["confidence"],
+                         record["reason"])
+        verification_seconds = time.monotonic() - verification_started
         # Multiple audio streams must agree before a media-level placement is trusted.
         pair_groups = {}
         for record in matches:
@@ -103,6 +187,10 @@ def match(manifest_path: Path, sync_map_path: Path, config: Config, cancel: Canc
                 "groups": groups, "master_tracks": masters, "aligned_clips": aligned, "unmatched_clips": unmatched,
                 "warnings": warnings, "config": config.to_dict(), "statistics": {"fingerprints": total_hashes,
                 "reference_streams": len(references), "matching_seconds": time.monotonic()-started,
+                "fingerprinting_seconds": fingerprinting_seconds,
+                "verification_seconds": verification_seconds,
+                "fingerprint_cache_hits": cache_hits,
+                "fingerprint_cache_misses": cache_misses,
                 "accepted_matches": sum(m["accepted"] for m in matches)}}
         cancel.check()
         validate(sync, "sync_map")

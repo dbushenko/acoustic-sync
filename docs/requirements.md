@@ -17,13 +17,14 @@ This document defines the target behavior. Source inspection and automated or ma
 
 - Python >=3.12; CI covers 3.12/3.13 on Windows, Linux and macOS.
 - Core dependencies: NumPy, SciPy, jsonschema. Optional web: FastAPI, Uvicorn. Development: pytest, httpx, psutil.
-- Bounded workers and subprocess timeouts; cancellation must terminate active processing without altering source media.
+- Bounded workers and subprocess timeouts; cancellation must terminate active processing without altering source media. Worker processes may fingerprint references and search/verify individual streams in parallel; output ordering and accepted edges must remain deterministic.
+- Persist per-reference fingerprints in an optional, size-bounded cache keyed by source identity, stream, rate and landmark settings. Cache misses or corruption must transparently recompute; the cache must never bypass verification or confidence gates.
 - Unique temporary directory per run, owner-aware cleanup restricted to that run, and `--keep-temp` for investigation. Standalone extraction must preserve WAVs for the next stage.
 - Atomic JSON/XML writes where supported. Validate schema version and cross-artifact IDs before consuming data.
 - Package JSON schemas and web static assets in source distributions and wheels. Keep runtime-only imports independent of FastAPI.
 
 ## Acceptance evidence
 
-The complete local suite passed 145 tests plus 28 subtests. Browser QA confirmed rational FPS, correct partial status, accepted-match metrics, nine alignment rows, four orphan rows and five visible downloads. The recorded 13-file pipeline run aligned nine media in two groups, retained four orphans, and passed structural XML validation. The Windows installer succeeded against an existing venv without system provisioning. See the [validation report](validation-report.md).
+The complete local suite passed 181 tests plus 28 subtests. Browser QA confirmed rational FPS, correct partial status, accepted-match metrics, nine alignment rows, four orphan rows and five visible downloads. The recorded 13-file pipeline run aligned nine media in two groups, retained four orphans, and passed structural XML validation. The Windows installer succeeded against an existing venv without system provisioning. See the [validation report](validation-report.md).
 
 The six CI matrix results, clean-machine/system provisioning checks and actual Premiere import still require evidence. The supplied XML is a structural fixture only; its offsets differ from acoustic results. A valid XML tree, synthetic benchmark or passing smoke test does not demonstrate Premiere compatibility or calibrated matching accuracy.

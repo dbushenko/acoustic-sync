@@ -5,7 +5,7 @@ Use the venv's `acoustic-sync` executable, or activate the venv first. Commands 
 ## End-to-end
 
 ```powershell
-acoustic-sync run --input_dir 'E:\Work\multicam-src' --output_xml '.\output\synced.xml' --fps 25 --confidence-threshold 70 --workers 4
+acoustic-sync run --input_dir 'E:\Work\multicam-src' --output_xml '.\output\synced.xml' --fps 25 --confidence-threshold 70 --workers 8
 # Omitting run selects the same default workflow:
 acoustic-sync --input_dir 'E:\Work\multicam-src' --output_xml '.\output\synced.xml' --fps 25 --keep-temp
 ```
@@ -38,9 +38,11 @@ Extraction checks late cancellation after workers finish and before producing th
 | `--sync_map` | Sync-map output for `match`, input for `export`. |
 | `--fps` | Sequence rate, default `25`; rational values such as `30000/1001` retain NTSC timing. |
 | `--confidence-threshold` | Acceptance score, default `70` on 0-100; evidence gates still apply. |
-| `--workers` | Bounded concurrency, 1-64; config defaults to min(4, CPU count). |
-| `--keep-temp` | Retain end-to-end run references; standalone extraction already retains them. Does not retain the matcher's disposable index. |
+| `--workers` | Bounded worker processes for extraction and matching, 1-64; config defaults to min(8, CPU count). |
+| `--keep-temp` | Retain end-to-end run references; standalone extraction already retains them. Does not retain the matcher's disposable index; the separate fingerprint cache persists regardless. |
 | `--sample-rate` | Matching reference rate: 22050 default, or 11025. |
+| `--fingerprint-cache-dir` | Persistent fingerprint cache directory for `run` / `match`; default `<working directory>/.acoustic-sync-cache/fingerprints`. |
+| `--no-fingerprint-cache` | Do not read or write fingerprint cache entries for `run` / `match`. |
 | `--timeout` | Positive processing timeout in seconds; config default 3600. |
 | `--min-overlap` | Positive minimum verification overlap in seconds; config default 1.0. |
 | `--width`, `--height` | Export sequence dimensions; do not change source media. |
@@ -50,9 +52,9 @@ Extraction checks late cancellation after workers finish and before producing th
 
 Only supply options supported by the relevant subcommand. Width/height and FPS describe the export sequence; they do not resample audio or correct drift.
 
-Processing options apply to `run`, `extract`, and `match`; `export` accepts only its sync map, output, FPS and dimension options. `match --fps` supplies the frame-based drift tolerance. `serve --state-dir` optionally selects a web job-state directory. The internal `--cancel-file` option is accepted by processing commands but hidden from help.
+Common processing options apply to `run`, `extract`, and `match`; fingerprint-cache options apply to `run` and `match`. `export` accepts only its sync map, output, FPS and dimension options. `match --fps` supplies the frame-based drift tolerance. `serve --state-dir` optionally selects a web job-state directory. The internal `--cancel-file` option is accepted by processing commands but hidden from help.
 
-`Config` stores sample rate, confidence threshold, workers, timeout, FPS, keep-temp and minimum overlap. Width/height, cancellation-file path and verbosity are separate CLI controls. Worker count bounds extraction concurrency; it does not promise parallel FFT matching. The configured timeout is used for FFmpeg subprocesses, with probing capped at 120 seconds; it is not currently a wall-clock limit on the entire matching stage.
+`Config` stores sample rate, confidence threshold, workers, timeout, FPS, keep-temp, minimum overlap, fingerprint-cache enablement, directory and byte limit. Width/height, cancellation-file path and verbosity are separate CLI controls. Worker count bounds extraction concurrency and matching worker processes: fingerprinting and per-stream candidate/refinement tasks run in a process pool, while graph alignment remains in the parent. Results stay ordered by reference stream. Each worker loads its own NumPy/SciPy process; the 100-file benchmark peaked at about 1.24 GiB for the parent plus eight workers, so lower `--workers` on memory-constrained machines. The configured timeout is used for FFmpeg subprocesses, with probing capped at 120 seconds; it is not currently a wall-clock limit on the entire matching stage.
 
 Exit codes: 0 for success, 1 for runtime failure, 2 for partial results/unmatched clips (also argparse usage errors), and 130 for cancellation. Review artifacts and logs when code 2 is returned; do not assume that no output was written. The web job runner maps pipeline exit 2 to `partial` and exit 130 to `cancelled`. Partial exports remain available for review.
 
@@ -80,6 +82,19 @@ Paths with spaces must be quoted. These options forward directly to `serve --sta
 Click **Browse** beside the source folder to navigate Home, drives, and folders, then click **Use folder**. For the output, browse to an existing destination folder, enter an XML filename (or select an existing XML), and confirm the selection. Selecting a destination does not write anything until you start the job. Paths can still be pasted directly. Choosing a source folder (or committing a typed source path) fills the output with `<source>/timeline.xml`; you can then change the output manually. The picker lists local folders without uploading your media.
 
 Select a common frame rate from the dropdown, or choose **Custom** to type an exact rate or fraction such as `30000/1001`. NTSC presets use exact rational rates internally. All form settings (source and output paths, preset or Custom FPS, confidence threshold, and workers) are saved as you edit and restored from browser local storage across sessions on the same browser profile and server address/port. A manually chosen output is restored unchanged. Clearing browser storage resets these preferences; blocked storage does not prevent using the form. The UI displays confidence on the 0-100 scale. Its match metric counts accepted matches. Alignment rows show each file, reference, signed offset, group and confidence; a separate orphan table shows recordings needing review. A partial job displays completed export progress with a review notice rather than a runtime-failure message.
+
+## Fingerprint cache
+
+Matching caches per-reference fingerprint rows on disk. A cache entry is keyed by the resolved source path, file size and modification time, audio stream index, reference sample rate and effective landmark settings. On a repeated run with unchanged sources, fingerprinting is skipped and only the SQLite index build, candidate search, local verification and graph alignment remain. Cache hits do not bypass any acceptance gate.
+
+By default the cache is enabled at `<working directory>/.acoustic-sync-cache/fingerprints` and is limited to 20 GiB with least-recently-used eviction. `run` and `match` accept `--fingerprint-cache-dir <directory>` to move it and `--no-fingerprint-cache` to disable it. The cache is independent of `tmp_audio` and survives reference cleanup; `--keep-temp` is not needed for it. To remove cached rows without touching media:
+
+```bash
+acoustic-sync clear-cache
+acoustic-sync clear-cache --fingerprint-cache-dir /path/to/cache
+```
+
+Only files whose names are a 64-hex SHA-256 and `.npz` extension are removed. Corrupt entries are discarded and recomputed automatically. The sync-map `statistics` object reports `fingerprint_cache_hits`, `fingerprint_cache_misses`, `fingerprinting_seconds` and `verification_seconds`. Setting `fingerprint_cache_enabled` or `fingerprint_cache_limit_bytes` directly on `Config` remains available for automation; these fields are not exposed in the web form.
 
 ## Review results
 

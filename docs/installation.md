@@ -67,6 +67,7 @@ On Windows substitute `py -3.12 -m venv .venv`, `.venv\Scripts\python.exe`, and 
 | Web dependencies missing | Install `requirements/web.txt` with the same venv Python. |
 | Pipeline times out | Check source readability; increase `--timeout`, reduce workers, and inspect retained references/logs. |
 | Staged matching cannot find WAVs | Keep the extraction directory until matching finishes; re-extract if it has been removed. |
+| Fingerprint cache directory cannot be created | Point `--fingerprint-cache-dir` at a writable directory or use `--no-fingerprint-cache` for `run`/`match`. |
 
 ## Installer validation scope
 

@@ -11,6 +11,7 @@ from urllib.parse import urlsplit
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field, field_validator
+from acoustic_sync.config import DEFAULT_WORKERS
 from acoustic_sync.timeline.rates import parse_rate
 
 from .jobs import ARTIFACTS, JobManager
@@ -32,7 +33,7 @@ class JobRequest(BaseModel):
     output_xml: str = Field(min_length=1, max_length=4096)
     fps: str = "25"
     confidence_threshold: float = Field(default=70, ge=0, le=100)
-    workers: int = Field(default=2, ge=1, le=64)
+    workers: int = Field(default=DEFAULT_WORKERS, ge=1, le=64)
 
     @field_validator("fps", mode="before")
     @classmethod

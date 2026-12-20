@@ -10,6 +10,10 @@ from acoustic_sync.runtime import Cancellation
 from tests.fixtures.audio import recording, write_wav, manifest_for
 
 
+def serial_config(**overrides):
+    return Config(workers=1, fingerprint_cache_enabled=False, **overrides)
+
+
 @pytest.mark.parametrize("offset", [3.375, 8.1234])
 def test_fingerprint_offset_and_unrelated(tmp_path, offset):
     rate = 22050
@@ -24,7 +28,7 @@ def test_fingerprint_offset_and_unrelated(tmp_path, offset):
     write_wav(paths[3], np.zeros(rate*3))
     manifest = tmp_path / "manifest.json"
     atomic_json(manifest, manifest_for(paths))
-    result = match(manifest, tmp_path/"sync.json", Config())
+    result = match(manifest, tmp_path/"sync.json", serial_config())
     assert len(result["groups"]) == 1, result["matches"]
     members = {m["media_id"]: m["offset_samples"] for m in result["groups"][0]["members"]}
     assert abs(members["media-1"]-members["media-0"]-start) <= rate/25
@@ -87,7 +91,7 @@ def test_repeated_content_remains_ambiguous(tmp_path):
     write_wav(paths[0], np.tile(phrase, 4))
     write_wav(paths[1], phrase[22050:4*22050])
     atomic_json(tmp_path/"m.json", manifest_for(paths))
-    result = match(tmp_path/"m.json", tmp_path/"s.json", Config())
+    result = match(tmp_path/"m.json", tmp_path/"s.json", serial_config())
     assert not result["groups"]
     assert len(result["unmatched_clips"]) == 2
 
@@ -101,7 +105,33 @@ def test_11025_alignment_across_chunk_boundary(tmp_path):
     write_wav(paths[0], x, rate)
     write_wav(paths[1], x[offset:offset+10*rate], rate)
     atomic_json(tmp_path/"m.json", manifest_for(paths, rate))
-    result = match(tmp_path/"m.json", tmp_path/"s.json", Config(sample_rate=rate))
+    result = match(tmp_path/"m.json", tmp_path/"s.json", serial_config(sample_rate=rate))
     assert len(result["groups"]) == 1
     positions = {m["media_id"]:m["offset_samples"] for m in result["groups"][0]["members"]}
     assert abs(positions["media-1"]-positions["media-0"]-offset) <= rate/25
+
+
+def test_parallel_matches_serial(tmp_path):
+    rate = 22050
+    x = recording(22)
+    paths = [tmp_path/"master.wav", tmp_path/"clip-a.wav", tmp_path/"clip-b.wav",
+             tmp_path/"unrelated.wav"]
+    write_wav(paths[0], x)
+    write_wav(paths[1], x[round(3.375*rate):round(10.375*rate)]*0.55)
+    write_wav(paths[2], x[round(10.2*rate):round(18.2*rate)]*0.6)
+    write_wav(paths[3], recording(5, seed=6))
+    manifest = tmp_path/"manifest.json"
+    atomic_json(manifest, manifest_for(paths))
+
+    serial = match(manifest, tmp_path/"serial.json", serial_config())
+    parallel = match(manifest, tmp_path/"parallel.json",
+                     Config(workers=2, fingerprint_cache_enabled=False))
+
+    def summary(result):
+        matches = sorted((m["a_id"], m["b_id"], m["offset_samples"], m["accepted"], m["reason"])
+                         for m in result["matches"])
+        return result["groups"], result["unmatched_clips"], matches
+
+    assert summary(parallel) == summary(serial)
+    assert len(parallel["groups"]) == 1
+    assert {m["media_id"] for m in parallel["unmatched_clips"]} == {"media-3"}

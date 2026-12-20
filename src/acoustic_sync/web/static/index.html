@@ -19,7 +19,7 @@
         <div class="settings">
           <div><label for="fps-preset">Frame rate</label><select id="fps-preset"><option value="24000/1001">23.976</option><option value="24">24</option><option value="25" selected>25</option><option value="30000/1001">29.97</option><option value="30">30</option><option value="50">50</option><option value="60000/1001">59.94</option><option value="60">60</option><option value="100">100</option><option value="120000/1001">119.88</option><option value="120">120</option><option value="custom">Custom...</option></select><div id="fps-custom" hidden><label for="fps">Exact frame rate</label><input id="fps" name="fps" value="25" required aria-describedby="fps-hint" autocomplete="off"></div><span class="hint" id="fps-hint">Choose Custom to type a rate or fraction.</span></div>
           <div><label for="threshold">Confidence</label><input id="threshold" name="confidence_threshold" type="number" min="0" max="100" step="1" value="70" required><span class="hint">0-100 threshold</span></div>
-          <div><label for="workers">Workers</label><input id="workers" name="workers" type="number" min="1" max="64" step="1" value="2" required><span class="hint">Parallel extraction</span></div>
+          <div><label for="workers">Workers</label><input id="workers" name="workers" type="number" min="1" max="64" step="1" value="8" required><span class="hint">Parallel extraction and matching</span></div>
         </div>
         <div id="form-error" class="error" role="alert" hidden></div><button id="submit" class="primary" type="submit">Start sync <span aria-hidden="true">&rarr;</span></button><p class="privacy">Local processing. One active job at a time.</p>
       </form>

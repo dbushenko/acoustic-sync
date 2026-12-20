@@ -22,6 +22,23 @@ class FingerprintIndex:
         self.connection.executemany("INSERT INTO postings VALUES (?, ?, ?)", ((h, stream, t+origin) for h, t in rows))
         self.connection.commit()
 
+    def add_arrays(self, stream: int, hashes, times, origin: int):
+        """Insert one reference in a single transaction."""
+        self.connection.executemany(
+            "INSERT INTO postings VALUES (?, ?, ?)",
+            ((int(h), stream, int(t) + origin) for h, t in zip(hashes, times)))
+        self.connection.commit()
+
+    @classmethod
+    def readonly(cls, path):
+        """Open a finalized index for concurrent readers in a worker process."""
+        self = cls.__new__(cls)
+        self.connection = sqlite3.connect(str(path))
+        self.connection.execute("PRAGMA query_only=ON")
+        self.connection.execute("PRAGMA temp_store=FILE")
+        self.connection.execute("PRAGMA cache_size=-32768")
+        return self
+
     def finalize(self):
         self.connection.executescript("""
             CREATE INDEX by_hash ON postings(hash);

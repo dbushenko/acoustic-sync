@@ -28,24 +28,24 @@ For updates, inspect PyPI `Requires-Python` and `Requires-Dist` for every change
 
 FFmpeg installation is an opt-in manual workflow input, `ffmpeg_smoke`. That Ubuntu job installs FFmpeg with apt, runs doctor, and executes `scripts/smoke-ffmpeg.py`. The smoke invokes `sys.executable -m acoustic_sync`, requiring only FFmpeg and ffprobe on PATH. It creates two synthetic audio files and asserts one group, zero orphans, an exact one-second camera offset, and xmeml4 clipitems. This fixture does not establish general matching accuracy, all-stream preservation, scalability or Premiere compatibility. The revised smoke awaits execution. Tests that require FFmpeg should use the `ffmpeg` marker and skip clearly when required binaries are absent.
 
-The complete local suite passed 145 tests plus 28 subtests, with two upstream deprecation warnings involving Starlette/httpx and AnyIO. Browser QA passed for the 13-source rational-FPS partial-result workflow. Local `pip check`, exact dependency-closure validation, distribution build and package-asset checks passed. The Windows dev installer succeeded against an existing local venv without system dependency provisioning; macOS/Linux installers have only been syntax-checked. These results do not establish a successful CI matrix run. See the [validation report](validation-report.md), [installation scope](installation.md), and [Premiere checklist](premiere-validation.md).
+On 2026-12-20 the complete local suite passed 181 tests plus 28 subtests, with one upstream deprecation warning involving Starlette/AnyIO. Browser QA previously passed for the 13-source rational-FPS partial-result workflow. Local `pip check`, exact dependency-closure validation, distribution build and package-asset checks passed in earlier validation. The Windows dev installer succeeded against an existing local venv without system dependency provisioning; macOS/Linux installers have only been syntax-checked. These results do not establish a successful CI matrix run. See the [validation report](validation-report.md), [installation scope](installation.md), and [Premiere checklist](premiere-validation.md).
 
 ## Measured matching benchmark
 
-The saved `results/benchmark_report.json` records this single local measurement:
+`tests.performance.benchmark` supports `--workers`, `--cache-dir` and `--repeat`. The current measurement was recorded on 2026-12-20 (Linux 7.0.0-48, Python 3.14.4, 16 logical CPUs, NumPy 2.5.3, SciPy 1.18.1):
 
-| Measure | Result |
-| --- | --- |
-| Scope | Module B matching only; deterministic mono PCM sources |
-| Inputs | 100 sources, eight seconds each; 800 source-seconds total |
-| Construction | Five overlapping clips per group |
-| Output | 20 groups, zero unmatched sources |
-| Elapsed | 7.156 seconds (internal matching statistic: 7.094 seconds) |
-| Peak process RSS | 140.18 MiB (report field `peak_rss_mb`) |
-| Work | 158,937 fingerprints, 100 reference streams, 140 accepted matches |
-| Environment | Windows 11 build 26100, Python 3.12.10, 16 logical CPUs; AMD64 Family 25 Model 97 Stepping 2 |
+| Configuration | Elapsed | Peak RSS | Fingerprinting | Verification | Cache hits |
+| --- | --- | --- | --- | --- | --- |
+| 1 worker, cache off | 10.107 s | 152.68 MiB | 6.592 s | 3.415 s | 0 / 100 |
+| 8 workers, cache off | 4.268 s | 1237.74 MiB | 2.451 s | 1.715 s | 0 / 100 |
+| 8 workers, cold cache | 4.437 s | 1238.84 MiB | 2.534 s | 1.807 s | 0 / 100 |
+| 8 workers, warm cache | 2.153 s | 1238.84 MiB | 0.382 s | 1.713 s | 100 / 0 |
 
-This measurement excludes media extraction, XML export and Premiere import. It is not a long-recording, end-to-end, repeated-run or cross-platform performance result. Do not extrapolate it to arbitrary recordings or treat the generated group construction as real-world accuracy evidence.
+All rows used 100 eight-second deterministic mono sources in five overlapping clips per group, produced 20 groups and zero unmatched sources, emitted 158,937 fingerprints and accepted 140 matches. The warm-cache row is the second matching run on the same generated files and cache; its cache-hit count is 100. The local JSON reports were saved outside version control. Peak RSS covers the parent and worker process tree; the main cost is eight Python/NumPy worker processes (the cache hits do not remove the matching workers). The 8-worker case therefore trades about 1.2 GiB of RSS for lower wall time.
+
+The previous Windows measurement (7.156 seconds, 140.18 MiB, serial implementation) remains historical evidence for the pre-parallel code. These measurements exclude media extraction, XML export and Premiere import. The 100-file set is a short-file microbenchmark: process start-up, candidate-query granularity and cache I/O limit its speedup and do not predict long-recording behavior. Do not treat the generated group construction as real-world accuracy evidence.
+
+An additional ad hoc check used a preserved local synthetic set of 20 sources, five to thirty minutes each (281 minutes total, six groups and two independent sources) from earlier work. With eight workers and the cache disabled, matching took 276.406 seconds (47.110 seconds fingerprinting, 229.286 seconds verification) and produced 18 accepted matches, 432 match records, six groups and two unmatched sources. The recorded serial baseline on the same environment was 1047.678 seconds with the same accepted-match/record/group/unmatched counts; after mapping media IDs to source paths, all 432 candidate records, accepted flags, reasons and offsets matched that baseline; group membership and the unmatched list also matched. The current branch does not contain that fixture generator, so this is supporting local evidence rather than a reproducible package benchmark.
 
 ## Package checks
 

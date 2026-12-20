@@ -7,7 +7,7 @@ import shutil
 import signal
 import sys
 from acoustic_sync import __version__
-from acoustic_sync.config import Config
+from acoustic_sync.config import Config, default_fingerprint_cache_dir
 from acoustic_sync.contracts import read_json
 from acoustic_sync.logging_config import configure
 from acoustic_sync.runtime import Cancellation, Cancelled, run_process
@@ -24,6 +24,14 @@ def _common(parser):
     parser.add_argument("--verbose", action="store_true")
 
 
+def _cache_options(parser):
+    parser.add_argument("--fingerprint-cache-dir", type=Path, default=default_fingerprint_cache_dir(),
+                        help="Directory for persistent fingerprint cache entries")
+    parser.add_argument("--no-fingerprint-cache", dest="fingerprint_cache_enabled",
+                        action="store_false", default=True,
+                        help="Recompute fingerprints instead of reading/writing the cache")
+
+
 def _export_options(parser):
     parser.add_argument("--output_xml", required=True, type=Path)
     parser.add_argument("--fps", default="25", help="25, 29.97, or exact rational such as 30000/1001")
@@ -38,6 +46,7 @@ def parser():
     run = sub.add_parser("run", help="Run extraction, matching and export (default command)")
     run.add_argument("--input_dir", required=True, type=Path)
     _common(run)
+    _cache_options(run)
     _export_options(run)
     extract = sub.add_parser("extract", help="Create reference WAVs and a JSON manifest")
     extract.add_argument("--input_dir", required=True, type=Path)
@@ -48,6 +57,7 @@ def parser():
     match.add_argument("--sync_map", required=True, type=Path)
     match.add_argument("--fps", default="25", help="Project frame rate used as drift tolerance")
     _common(match)
+    _cache_options(match)
     export = sub.add_parser("export", help="Generate XML from a self-contained sync map")
     export.add_argument("--sync_map", required=True, type=Path)
     _export_options(export)
@@ -55,6 +65,9 @@ def parser():
     serve.add_argument("--port", type=int, default=8765)
     serve.add_argument("--state-dir", type=Path)
     serve.add_argument("--open-browser", action="store_true", help="Open the UI when the server is ready")
+    clear_cache = sub.add_parser("clear-cache", help="Delete cached fingerprint entries")
+    clear_cache.add_argument("--fingerprint-cache-dir", type=Path, default=default_fingerprint_cache_dir(),
+                             help="Directory for persistent fingerprint cache entries")
     sub.add_parser("doctor", help="Check runtime and required executables")
     return root
 
@@ -100,6 +113,12 @@ def main(argv=None):
                 signal.signal(sig, handler)
             run_server(create_app(args.state_dir), port=args.port, open_browser=args.open_browser)
             return 0
+        if args.command == "clear-cache":
+            from acoustic_sync.matching.cache import FingerprintCache
+            cache = FingerprintCache(args.fingerprint_cache_dir)
+            removed = cache.clear()
+            print(json.dumps({"cache_dir": str(cache.cache_dir), "removed": removed}, indent=2))
+            return 0
         from acoustic_sync.timeline.rates import parse_rate
         parse_rate(getattr(args, "fps", "25"))
         if args.command == "export":
@@ -109,7 +128,10 @@ def main(argv=None):
             return 0
         config = Config(sample_rate=args.sample_rate, confidence_threshold=args.confidence_threshold,
                         workers=args.workers, timeout=args.timeout, fps=getattr(args, "fps", "25"),
-                        keep_temp=args.keep_temp, min_overlap=args.min_overlap)
+                        keep_temp=args.keep_temp, min_overlap=args.min_overlap,
+                        fingerprint_cache_enabled=getattr(args, "fingerprint_cache_enabled", True),
+                        fingerprint_cache_dir=str(getattr(args, "fingerprint_cache_dir",
+                                                       default_fingerprint_cache_dir())))
         if args.command in ("run", "extract") and (not shutil.which("ffmpeg") or not shutil.which("ffprobe")):
             raise ValueError("FFmpeg and FFprobe must be available on PATH. Run acoustic-sync doctor.")
         if args.command == "run":

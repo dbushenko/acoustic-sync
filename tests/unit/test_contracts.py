@@ -123,6 +123,24 @@ def test_config_rejects_nonfinite_runtime_limits(field, value):
         Config(**{field: value})
 
 
+@pytest.mark.parametrize("field,value", [
+    ("fingerprint_cache_enabled", "true"), ("fingerprint_cache_enabled", 1),
+    ("fingerprint_cache_dir", 123),
+    ("fingerprint_cache_limit_bytes", True), ("fingerprint_cache_limit_bytes", -1),
+    ("fingerprint_cache_limit_bytes", 1.5),
+])
+def test_config_rejects_wrong_cache_settings(field, value):
+    with pytest.raises((TypeError, ValueError)):
+        Config(**{field: value})
+
+
+def test_config_allows_empty_cache_dir_only_when_disabled():
+    with pytest.raises(ValueError):
+        Config(fingerprint_cache_dir="")
+    disabled = Config(fingerprint_cache_enabled=False, fingerprint_cache_dir="")
+    assert disabled.fingerprint_cache_enabled is False
+
+
 def owned(parent, run_id="run1"):
     target = parent / "tmp_audio" / run_id
     target.mkdir(parents=True)

@@ -16,10 +16,18 @@ class FingerprintSettings:
     peaks_per_second: int = 40
 
 
+def settings_for_sample_rate(sample_rate: int) -> FingerprintSettings:
+    """Effective settings for a reference rate (shared by engine and workers)."""
+    if sample_rate == 22050:
+        return FingerprintSettings(n_fft=2048, hop=128)
+    if sample_rate == 11025:
+        return FingerprintSettings(n_fft=1024, hop=64)
+    raise ValueError("sample_rate must be 11025 or 22050")
+
+
 def fingerprint_chunks(path: str, sample_rate: int, cancel: Cancellation, settings=None):
     """Yield (hash, sample-time) rows. Context permits pairs across chunk seams."""
-    settings = settings or FingerprintSettings(n_fft=2048 if sample_rate == 22050 else 1024,
-                                               hop=128 if sample_rate == 22050 else 64)
+    settings = settings or settings_for_sample_rate(sample_rate)
     nfft, hop = settings.n_fft, settings.hop
     core = (settings.core_seconds * sample_rate // hop) * hop
     context = (settings.context_seconds * sample_rate // hop) * hop
