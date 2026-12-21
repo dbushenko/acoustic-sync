@@ -4,12 +4,16 @@ import sqlite3
 
 
 class FingerprintIndex:
-    def __init__(self, path: Path):
+    def __init__(self, path: Path, temp_store_in_memory: bool = True):
+        if type(temp_store_in_memory) is not bool:
+            raise TypeError("temp_store_in_memory must be a boolean")
         self.connection = sqlite3.connect(path)
-        self.connection.executescript("""
+        temp_store = "MEMORY" if temp_store_in_memory else "FILE"
+        self.connection.executescript(f"""
             PRAGMA journal_mode=OFF;
             PRAGMA synchronous=OFF;
-            PRAGMA temp_store=FILE;
+            -- Keep temp sorts/groupings in RAM instead of spilling to disk.
+            PRAGMA temp_store={temp_store};
             PRAGMA cache_size=-32768;
             CREATE TABLE postings (hash INTEGER NOT NULL, stream INTEGER NOT NULL, t INTEGER NOT NULL);
             CREATE TABLE streams (id INTEGER PRIMARY KEY, media_id TEXT NOT NULL);
@@ -30,12 +34,20 @@ class FingerprintIndex:
         self.connection.commit()
 
     @classmethod
-    def readonly(cls, path):
+    def readonly(cls, path, temp_store_in_memory: bool = True):
         """Open a finalized index for concurrent readers in a worker process."""
+        if type(temp_store_in_memory) is not bool:
+            raise TypeError("temp_store_in_memory must be a boolean")
         self = cls.__new__(cls)
         self.connection = sqlite3.connect(str(path))
         self.connection.execute("PRAGMA query_only=ON")
-        self.connection.execute("PRAGMA temp_store=FILE")
+        # Keep per-worker temp sorts/groupings in RAM instead of writing them to disk.
+        temp_store = "MEMORY" if temp_store_in_memory else "FILE"
+        self.connection.execute(f"PRAGMA temp_store={temp_store}")
+        # Map the read-only database file so worker processes share its pages
+        # through the OS page cache; SQLite silently ignores/clamps this if
+        # mmap is unavailable.
+        self.connection.execute("PRAGMA mmap_size=1073741824")
         self.connection.execute("PRAGMA cache_size=-32768")
         return self
 

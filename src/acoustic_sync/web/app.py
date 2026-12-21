@@ -36,6 +36,7 @@ class JobRequest(BaseModel):
     confidence_threshold: float = Field(default=70, ge=0, le=100)
     workers: int = Field(default=DEFAULT_WORKERS, ge=1, le=64)
     timeline_name: str = Field(default="Acoustic Sync", max_length=200)
+    matching_temp_in_memory: bool = True
 
     @field_validator("timeline_name", mode="before")
     @classmethod

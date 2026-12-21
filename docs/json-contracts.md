@@ -2,7 +2,7 @@
 
 The authoritative runtime schemas are packaged at `src/acoustic_sync/schemas/media_manifest.json` and `sync_map.json` and loaded through `importlib.resources`. Both use `schema_version: "1.0"`. Do not substitute a field named `version`. Application validation extends Draft 2020-12 with strict integer types and checks timing, metadata, IDs and reference relationships. Running an ordinary external schema validator alone does not reproduce all application checks.
 
-Integer fields require actual JSON integers: `1` is accepted where otherwise valid, while `1.0`, `true` and `"1"` are not interchangeable. This applies to schema integer fields, root/reference sample rates, and video index/dimensions. Config likewise requires integer sample rate/workers, boolean keep-temp and fingerprint-cache enablement values, a non-empty cache directory string when enabled, a non-negative integer cache byte limit, and non-boolean numeric timeout, minimum overlap and confidence.
+Integer fields require actual JSON integers: `1` is accepted where otherwise valid, while `1.0`, `true` and `"1"` are not interchangeable. This applies to schema integer fields, root/reference sample rates, and video index/dimensions. Config likewise requires integer sample rate/workers, boolean keep-temp, matching-temp-in-memory and fingerprint-cache enablement values, a non-empty cache directory string when enabled, a non-negative integer cache byte limit, and non-boolean numeric timeout, minimum overlap and confidence.
 
 ## media_manifest
 

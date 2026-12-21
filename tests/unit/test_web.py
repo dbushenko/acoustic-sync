@@ -40,6 +40,8 @@ def test_local_ui_and_required_security_headers(client):
     assert 'id="timeline-name"' in response.text
     assert 'value="Acoustic Sync"' in response.text
     assert 'maxlength="200"' in response.text
+    assert 'id="matching-temp-in-memory" name="matching_temp_in_memory" type="checkbox" checked' in response.text
+    assert 'Keep matching temp data in memory' in response.text
     assert "frame-ancestors 'none'" in response.headers["Content-Security-Policy"]
     assert response.headers["Cache-Control"] == "no-store"
 
@@ -122,6 +124,25 @@ def test_timeline_name_default_custom_and_validation(client, tmp_path):
         assert client.post("/api/jobs", json=values, headers=auth).status_code == 422
 
 
+def test_matching_temp_in_memory_default_and_false_saved_in_job(client, tmp_path):
+    auth = headers(client)
+    values = request_values(tmp_path)
+    response = client.post("/api/jobs", json=values, headers=auth)
+    assert response.status_code == 201
+    assert response.json()["matching_temp_in_memory"] is True
+    stored = json.loads((client.app.state.manager.root / response.json()["id"] / "status.json").read_text(encoding="utf-8"))
+    assert stored["matching_temp_in_memory"] is True
+
+    values = request_values(tmp_path)
+    values["output_xml"] = str(tmp_path / "disk" / "timeline.xml")
+    values["matching_temp_in_memory"] = False
+    response = client.post("/api/jobs", json=values, headers=auth)
+    assert response.status_code == 201
+    assert response.json()["matching_temp_in_memory"] is False
+    stored = json.loads((client.app.state.manager.root / response.json()["id"] / "status.json").read_text(encoding="utf-8"))
+    assert stored["matching_temp_in_memory"] is False
+
+
 def test_old_stored_jobs_default_timeline_name(tmp_path, monkeypatch):
     monkeypatch.setattr(JobManager, "_schedule", lambda self: None)
     root = tmp_path/"state"
@@ -160,6 +181,32 @@ def test_job_manager_passes_timeline_name_to_pipeline(tmp_path, monkeypatch):
     manager._run(job)
     args = captured["args"]
     assert "--timeline-name=My & Timeline" in args
+
+
+def test_job_manager_matching_temp_flag_only_when_disabled(tmp_path, monkeypatch):
+    manager = JobManager(tmp_path/"state")
+    captured = []
+
+    class Process:
+        def __init__(self, args, **kwargs):
+            self.returncode = 0
+            captured.append(args)
+            Path(args[args.index("--output_xml") + 1]).write_text("<xmeml/>")
+        def poll(self):
+            return self.returncode
+
+    monkeypatch.setattr(jobs_module.subprocess, "Popen", Process)
+    for index, enabled in enumerate((True, False, None)):
+        values = request_values(tmp_path)
+        values["output_xml"] = str(tmp_path/f"run-{index}"/"timeline.xml")
+        if enabled is not None:
+            values["matching_temp_in_memory"] = enabled
+        job = manager.jobs[manager.submit(values)["id"]]
+        job.update(status="running", started_at=time.time()-1)
+        manager._run(job)
+    assert "--no-matching-temp-in-memory" not in captured[0]
+    assert "--no-matching-temp-in-memory" in captured[1]
+    assert "--no-matching-temp-in-memory" not in captured[2]
 
 
 def test_queue_cancel_and_not_found(client, tmp_path):

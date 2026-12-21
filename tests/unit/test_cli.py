@@ -13,6 +13,34 @@ def test_parser_timeline_name_defaults_and_override():
     assert parsed.timeline_name == "Custom"
 
 
+def test_parser_matching_temp_in_memory_flag():
+    parsed = cli.parser().parse_args(["run", "--input_dir", "in", "--output_xml", "out.xml"])
+    assert parsed.matching_temp_in_memory is True
+    parsed = cli.parser().parse_args(["run", "--input_dir", "in", "--output_xml", "out.xml",
+                                      "--no-matching-temp-in-memory"])
+    assert parsed.matching_temp_in_memory is False
+    parsed = cli.parser().parse_args(["match", "--manifest", "m.json", "--sync_map", "s.json",
+                                      "--no-matching-temp-in-memory"])
+    assert parsed.matching_temp_in_memory is False
+
+
+def test_run_command_forwards_matching_temp_in_memory(tmp_path, monkeypatch):
+    import acoustic_sync.pipeline as pipeline
+    captured = {}
+
+    def fake_run(input_dir, output_xml, config, cancel=None, width=None, height=None,
+                 timeline_name="Acoustic Sync"):
+        captured["config"] = config
+        return {"status": "completed", "elapsed_seconds": 0.0}
+
+    monkeypatch.setattr(pipeline, "run", fake_run)
+    monkeypatch.setattr(cli.shutil, "which", lambda name: "tool")
+    code = cli.main(["run", "--input_dir", str(tmp_path), "--output_xml", str(tmp_path / "out.xml"),
+                     "--no-matching-temp-in-memory"])
+    assert code == 0
+    assert captured["config"].matching_temp_in_memory is False
+
+
 def test_export_command_uses_timeline_name(tmp_path):
     media = {
         "id": "cam", "file_path": "E:/footage/cam.mov", "relative_path": "cam.mov", "kind": "video",

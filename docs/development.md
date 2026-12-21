@@ -32,9 +32,11 @@ On 2026-12-20 the complete local suite passed 181 tests plus 28 subtests, with o
 
 On 2026-12-21, after quality-ranked verification windows, trimmed-spread handling, local-only acceptance and the timeline-name option were added, the local suite passed 265 tests plus 34 subtests with one warning. This is a local result, not evidence of a CI matrix run.
 
+After the two-phase parallel verification and configurable SQLite temp-store changes, the full local suite passed 280 tests plus 34 subtests with one external Starlette/TestClient warning. This is also a local result, not evidence of a CI matrix run.
+
 ## Measured matching benchmark
 
-`tests.performance.benchmark` supports `--workers`, `--cache-dir` and `--repeat`. The measurements in this section were recorded on 2026-12-20 and 2026-12-21, before the 2026-12-21 activity-profile, trimmed-spread, local-acceptance and timeline-name changes; they were not re-run for the current implementation. The first measurement was recorded on 2026-12-20 (Linux 7.0.0-48, Python 3.14.4, 16 logical CPUs, NumPy 2.5.3, SciPy 1.18.1):
+`tests.performance.benchmark` supports `--workers`, `--cache-dir` and `--repeat`. The measurements in this section were recorded on 2026-12-20 and 2026-12-21, before the 2026-12-21 activity-profile, trimmed-spread, local-acceptance and timeline-name changes, and before the later configurable SQLite `temp_store`/read-only `mmap_size` settings, longest-processing-time-first candidate scheduling, two-phase parallel verification and the CLI/web memory toggle; they were not re-run for the current implementation. The first measurement was recorded on 2026-12-20 (Linux 7.0.0-48, Python 3.14.4, 16 logical CPUs, NumPy 2.5.3, SciPy 1.18.1):
 
 | Configuration | Elapsed | Peak RSS | Fingerprinting | Verification | Cache hits |
 | --- | --- | --- | --- | --- | --- |
@@ -65,6 +67,8 @@ python -m acoustic_sync match --manifest results/t11/e2/manifest.json --sync_map
 | Speedup branch, optimized matching | 116.7060 s | 39.8756 s | 76.8272 s | 2392.2 MiB |
 
 `matching_seconds` is 57.78% below the reference and 51.83% below the baseline; peak RSS of the parent plus worker processes is 0.98x the baseline. Both new runs used eight workers and `--no-fingerprint-cache`. The optimized run's `sync_map` matched the reference in every field except the three timings (432 match records, 18 accepted matches, six groups, two unmatched sources, 3,345,157 fingerprints); it exits with code 2 because of the two unmatched sources. The baseline, optimized run, comparison reports and process metrics are saved under the untracked local directory `sdlc-runs/20261221-0847/` (`baseline/` and `after/`); they are not part of the repository. This remains one local synthetic control set on one machine, not a universal benchmark or a Premiere accuracy guarantee.
+
+The measurements in this section predate the current configurable SQLite `temp_store=MEMORY`/read-only `mmap_size` settings, longest-processing-time-first candidate scheduling, two-phase parallel verification and the CLI/web memory toggle. No new performance or memory measurements were taken after these changes, so this section makes no speedup or memory-change claim for them.
 
 ## Package checks
 

@@ -19,6 +19,9 @@ def _common(parser):
     parser.add_argument("--workers", type=int, default=Config().workers)
     parser.add_argument("--timeout", type=float, default=3600)
     parser.add_argument("--min-overlap", type=float, default=1)
+    parser.add_argument("--no-matching-temp-in-memory", dest="matching_temp_in_memory",
+                        action="store_false", default=True,
+                        help="Keep SQLite temporary matching data on disk instead of memory")
     parser.add_argument("--keep-temp", action="store_true")
     parser.add_argument("--cancel-file", type=Path, help=argparse.SUPPRESS)
     parser.add_argument("--verbose", action="store_true")
@@ -135,6 +138,7 @@ def main(argv=None):
         config = Config(sample_rate=args.sample_rate, confidence_threshold=args.confidence_threshold,
                         workers=args.workers, timeout=args.timeout, fps=getattr(args, "fps", "25"),
                         keep_temp=args.keep_temp, min_overlap=args.min_overlap,
+                        matching_temp_in_memory=getattr(args, "matching_temp_in_memory", True),
                         fingerprint_cache_enabled=getattr(args, "fingerprint_cache_enabled", True),
                         fingerprint_cache_dir=str(getattr(args, "fingerprint_cache_dir",
                                                        default_fingerprint_cache_dir())))

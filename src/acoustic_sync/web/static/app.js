@@ -85,6 +85,7 @@ $("job-form").addEventListener("submit", async event => {
   try {
     token = (await api("/api/session")).token;
     const values = Object.fromEntries(new FormData(event.target));
+    values.matching_temp_in_memory = $("matching-temp-in-memory").checked;
     for (const key of ["confidence_threshold", "workers"]) values[key] = Number(values[key]);
     values.input_dir = values.input_dir.trim(); values.output_xml = values.output_xml.trim();
     if (typeof values.timeline_name === "string") values.timeline_name = values.timeline_name.trim();
@@ -99,9 +100,15 @@ $("cancel").onclick = async () => {
   catch (e) { error("job-error", e.message); $("cancel").disabled = false; }
 };
 function saveSettings() {
-  try { localStorage.setItem("acoustic-sync.settings", JSON.stringify({
-    version: 1, fields: Object.fromEntries(new FormData($("job-form"))), preset: $("fps-preset").value
-  })); }
+  try {
+    const fields = Object.fromEntries(new FormData($("job-form")));
+    for (const field of $("job-form").elements) {
+      if (field.name && field.type === "checkbox") fields[field.name] = field.checked;
+    }
+    localStorage.setItem("acoustic-sync.settings", JSON.stringify({
+      version: 1, fields, preset: $("fps-preset").value
+    }));
+  }
   catch (_) { /* Storage may be disabled; the form remains usable. */ }
 }
 try {
@@ -109,7 +116,12 @@ try {
   if (settings?.version === 1 && settings.fields && typeof settings.fields === "object") {
     for (const field of $("job-form").elements) {
       const value = settings.fields[field.name];
-      if (field.name && typeof value === "string" && ["INPUT", "SELECT", "TEXTAREA"].includes(field.tagName)) field.value = value;
+      if (!field.name) continue;
+      if (field.type === "checkbox") {
+        if (typeof value === "boolean") field.checked = value;
+      } else if (typeof value === "string" && ["INPUT", "SELECT", "TEXTAREA"].includes(field.tagName)) {
+        field.value = value;
+      }
     }
   }
   const saved = settings?.version === 1 ? {preset: settings.preset, value: settings.fields?.fps} : JSON.parse(localStorage.getItem("acoustic-sync.fps"));

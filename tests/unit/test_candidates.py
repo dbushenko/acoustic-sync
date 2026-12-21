@@ -8,6 +8,7 @@ plain Python, so it shares no SQL and no helper code with the module under test.
 import math
 import random
 import sqlite3
+import sys
 
 import pytest
 
@@ -717,6 +718,73 @@ def test_candidates_readonly_empty_index_and_zero_stream(tmp_path):
         assert readonly.connection.execute("SELECT COUNT(*) FROM postings").fetchone()[0] == 0
     finally:
         readonly.close()
+
+
+def test_writable_index_keeps_temp_data_in_memory(tmp_path):
+    index = FingerprintIndex(tmp_path / "writable-pragmas.sqlite")
+    try:
+        temp_store = index.connection.execute("PRAGMA temp_store").fetchone()[0]
+    finally:
+        index.close()
+    assert temp_store == 2
+
+
+def test_writable_index_can_keep_temp_data_on_disk(tmp_path):
+    index = FingerprintIndex(tmp_path / "writable-disk-pragmas.sqlite", temp_store_in_memory=False)
+    try:
+        temp_store = index.connection.execute("PRAGMA temp_store").fetchone()[0]
+    finally:
+        index.close()
+    assert temp_store == 1
+
+
+def test_readonly_index_can_keep_temp_data_on_disk_and_keeps_mmap(tmp_path):
+    path = tmp_path / "readonly-disk-pragmas.sqlite"
+    _build_index(tmp_path, [(0, "media-a")], [(7, 0, 0)], name=path.name).close()
+    default = FingerprintIndex.readonly(path)
+    on_disk = FingerprintIndex.readonly(path, temp_store_in_memory=False)
+    try:
+        temp_store = on_disk.connection.execute("PRAGMA temp_store").fetchone()[0]
+        row = on_disk.connection.execute("PRAGMA mmap_size").fetchone()
+        on_disk_mmap = row[0] if row else 0
+        row = default.connection.execute("PRAGMA mmap_size").fetchone()
+        default_mmap = row[0] if row else 0
+    finally:
+        on_disk.close()
+        default.close()
+    assert temp_store == 1
+    assert on_disk_mmap == default_mmap
+
+
+def test_readonly_index_keeps_temp_data_in_memory_and_enables_mmap(tmp_path):
+    path = tmp_path / "readonly-pragmas.sqlite"
+    _build_index(tmp_path, [(0, "media-a")], [(7, 0, 0)], name=path.name).close()
+    readonly = FingerprintIndex.readonly(path)
+    try:
+        temp_store = readonly.connection.execute("PRAGMA temp_store").fetchone()[0]
+        row = readonly.connection.execute("PRAGMA mmap_size").fetchone()
+        mmap_size = row[0] if row else 0
+        options = {}
+        for option in readonly.connection.execute("PRAGMA compile_options"):
+            name, _, value = option[0].partition("=")
+            options[name] = value
+    finally:
+        readonly.close()
+    # temp_store 2 = MEMORY. SQLite clamps PRAGMA mmap_size to the hard
+    # SQLITE_MAX_MMAP_SIZE limit and reports the effective value. Without the
+    # compile option SQLite defaults to 0x7fff0000 on platforms that support
+    # mmap and to 0 on the others; MAX_MMAP_SIZE=0 or OMIT_MMAP disables mmap.
+    assert temp_store == 2
+    max_mmap = options.get("MAX_MMAP_SIZE")
+    if "OMIT_MMAP" in options:
+        expected_mmap = 0
+    elif max_mmap is not None:
+        expected_mmap = min(1024 ** 3, int(max_mmap, 0))
+    elif sys.platform.startswith(("linux", "win", "darwin", "sunos", "dragonfly")):
+        expected_mmap = min(1024 ** 3, 0x7FFF0000)
+    else:
+        expected_mmap = 0
+    assert mmap_size == expected_mmap
 
 
 def test_candidates_sql_parameters_do_not_grow_with_target_count(tmp_path):

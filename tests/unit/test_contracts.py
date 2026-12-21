@@ -141,6 +141,16 @@ def test_config_allows_empty_cache_dir_only_when_disabled():
     assert disabled.fingerprint_cache_enabled is False
 
 
+def test_config_matching_temp_in_memory_default_and_validation():
+    assert Config().matching_temp_in_memory is True
+    disabled = Config(matching_temp_in_memory=False)
+    assert disabled.matching_temp_in_memory is False
+    assert disabled.to_dict()["matching_temp_in_memory"] is False
+    for value in ("true", 1, 0, None):
+        with pytest.raises((TypeError, ValueError)):
+            Config(matching_temp_in_memory=value)
+
+
 def owned(parent, run_id="run1"):
     target = parent / "tmp_audio" / run_id
     target.mkdir(parents=True)

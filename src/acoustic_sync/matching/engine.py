@@ -16,7 +16,8 @@ from .cache import FingerprintCache, fingerprint_cache_key, read_fingerprints
 from .fingerprints import settings_for_sample_rate
 from .index import FingerprintIndex
 from .quality import build_activity_profile
-from .tasks import fingerprint_reference, match_reference, open_readonly_index, run_tasks
+from .tasks import (find_candidates, fingerprint_reference, open_readonly_index,
+                    open_verification, run_tasks, verify_candidate)
 
 log = logging.getLogger("acoustic_sync.matching")
 
@@ -64,7 +65,8 @@ def match(manifest_path: Path, sync_map_path: Path, config: Config, cancel: Canc
             references.append({**ref, "media_id": source["id"], "file_path": source["file_path"],
                                "source_size": source_size, "source_mtime_ns": source_mtime_ns})
     temporary = tempfile.TemporaryDirectory(prefix="fingerprints-", dir=Path(manifest_path).resolve().parent)
-    index = FingerprintIndex(Path(temporary.name) / "index.sqlite")
+    index = FingerprintIndex(Path(temporary.name) / "index.sqlite",
+                             temp_store_in_memory=config.matching_temp_in_memory)
     index.connection.set_progress_handler(lambda: 1 if cancel.event.is_set() or (cancel.path and cancel.path.exists()) else 0, 10000)
     total_hashes = 0
     matches = []
@@ -138,29 +140,88 @@ def match(manifest_path: Path, sync_map_path: Path, config: Config, cancel: Canc
             cancel.check()
             ref["activity_profile"] = build_activity_profile(ref["wav_path"], sample_rate, cancel)
         verification_started = time.monotonic()
-        payloads = []
-        for stream_id, ref in enumerate(references):
-            payloads.append({"index_path": str(Path(temporary.name) / "index.sqlite"),
-                             "stream_id": stream_id, "references": references,
-                             "sample_rate": sample_rate, "frame_seconds": frame_seconds,
-                             "min_overlap": config.min_overlap,
-                             "confidence_threshold": config.confidence_threshold,
-                             "cancel_path": cancel_path})
-        results = {}
+        index_path = str(Path(temporary.name) / "index.sqlite")
+        hypothesis_payloads = []
+        for stream_id in range(len(references)):
+            hypothesis_payloads.append({"index_path": index_path,
+                                        "stream_id": stream_id,
+                                        "sample_rate": sample_rate,
+                                        "temp_store_in_memory": config.matching_temp_in_memory,
+                                        "cancel_path": cancel_path})
+        # Longest-processing-time-first: stream i compares against i lower
+        # streams, so start the heaviest candidate searches first.
+        hypothesis_payloads.sort(key=lambda payload: payload["stream_id"], reverse=True)
+        hypotheses_by_stream = {}
+
+        def candidates_done(result):
+            hypotheses_by_stream[result["stream_id"]] = result["hypotheses"]
+
+        if hypothesis_payloads:
+            run_tasks(find_candidates, hypothesis_payloads, workers, cancel,
+                      candidates_done, initializer=open_readonly_index,
+                      initargs=(index_path, config.matching_temp_in_memory))
+        for stream_id in range(len(references)):
+            if stream_id not in hypotheses_by_stream:
+                raise RuntimeError(f"Missing candidate result for stream {stream_id}")
+
         matched = 0
 
-        def match_done(result):
+        def stream_done(stream_id):
             nonlocal matched
-            results[result["stream_id"]] = result
             matched += 1
             if progress:
                 progress("matching", matched, len(references),
-                         Path(references[result["stream_id"]]["file_path"]).name)
+                         Path(references[stream_id]["file_path"]).name)
+            cancel.check()
 
-        if payloads:
-            run_tasks(match_reference, payloads, workers, cancel, match_done,
-                      initializer=open_readonly_index,
-                      initargs=(str(Path(temporary.name) / "index.sqlite"),))
+        # Streams with no hypotheses are complete once candidate search ends.
+        for stream_id in range(len(references)):
+            if not hypotheses_by_stream.get(stream_id):
+                stream_done(stream_id)
+        cancel.check()
+        verification_payloads = []
+        remaining = {}
+        for stream_id in range(len(references)):
+            hypotheses = hypotheses_by_stream.get(stream_id, [])
+            if hypotheses:
+                remaining[stream_id] = len(hypotheses)
+            for ordinal, candidate in enumerate(hypotheses):
+                verification_payloads.append({"stream_id": stream_id, "ordinal": ordinal,
+                                              "candidate": candidate,
+                                              "sample_rate": sample_rate,
+                                              "frame_seconds": frame_seconds,
+                                              "min_overlap": config.min_overlap,
+                                              "confidence_threshold": config.confidence_threshold,
+                                              "cancel_path": cancel_path})
+        records_by_key = {}
+        if verification_payloads:
+            # run_tasks skips the initializer in its serial branch, so install
+            # the references here as well; pool workers receive them via initargs.
+            open_verification(references)
+
+            def verification_done(result):
+                stream_id = result["stream_id"]
+                records_by_key[(stream_id, result["ordinal"])] = result["record"]
+                remaining[stream_id] -= 1
+                if remaining[stream_id] == 0:
+                    stream_done(stream_id)
+
+            run_tasks(verify_candidate, verification_payloads,
+                      max(1, min(config.workers, len(verification_payloads))), cancel,
+                      verification_done, initializer=open_verification,
+                      initargs=(references,))
+        results = {}
+        for stream_id in range(len(references)):
+            hypotheses = hypotheses_by_stream.get(stream_id, [])
+            records = []
+            for ordinal in range(len(hypotheses)):
+                record = records_by_key.get((stream_id, ordinal))
+                if record is None:
+                    raise RuntimeError(
+                        f"Missing verification result for stream {stream_id} candidate {ordinal}")
+                records.append(record)
+            results[stream_id] = {"stream_id": stream_id, "hypotheses": len(hypotheses),
+                                  "records": records}
         media_by_id = {item["id"]: item for item in media}
         for stream_id in range(len(references)):
             result = results.get(stream_id)

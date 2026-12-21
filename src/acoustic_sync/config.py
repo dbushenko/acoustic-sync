@@ -21,6 +21,7 @@ class Config:
     fps: str = "25"
     keep_temp: bool = False
     min_overlap: float = 1.0
+    matching_temp_in_memory: bool = True
     fingerprint_cache_enabled: bool = True
     fingerprint_cache_dir: str = field(default_factory=default_fingerprint_cache_dir)
     fingerprint_cache_limit_bytes: int = DEFAULT_FINGERPRINT_CACHE_LIMIT_BYTES
@@ -30,6 +31,8 @@ class Config:
             raise ValueError("sample_rate and workers must be integers")
         if type(self.keep_temp) is not bool:
             raise ValueError("keep_temp must be a boolean")
+        if type(self.matching_temp_in_memory) is not bool:
+            raise ValueError("matching_temp_in_memory must be a boolean")
         if type(self.fingerprint_cache_enabled) is not bool:
             raise ValueError("fingerprint_cache_enabled must be a boolean")
         if type(self.fingerprint_cache_dir) is not str or (self.fingerprint_cache_enabled and not self.fingerprint_cache_dir):

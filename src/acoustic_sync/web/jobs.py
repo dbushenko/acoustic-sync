@@ -185,6 +185,8 @@ class JobManager:
                    "--confidence-threshold", str(job["confidence_threshold"]),
                    "--workers", str(job["workers"]), "--cancel-file", str(directory / "cancel"),
                    f"--timeline-name={job.get('timeline_name', 'Acoustic Sync')}"]
+        if not job.get("matching_temp_in_memory", True):
+            command.append("--no-matching-temp-in-memory")
         try:
             output.parent.mkdir(parents=True, exist_ok=True)
             with (directory / "console.log").open("wb") as log:

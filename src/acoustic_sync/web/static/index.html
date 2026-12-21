@@ -22,6 +22,10 @@
           <div><label for="threshold">Confidence</label><input id="threshold" name="confidence_threshold" type="number" min="0" max="100" step="1" value="70" required><span class="hint">0-100 threshold</span></div>
           <div><label for="workers">Workers</label><input id="workers" name="workers" type="number" min="1" max="64" step="1" value="8" required><span class="hint">Parallel extraction and matching</span></div>
         </div>
+        <div class="checkbox-field">
+          <label for="matching-temp-in-memory"><input id="matching-temp-in-memory" name="matching_temp_in_memory" type="checkbox" checked aria-describedby="matching-temp-in-memory-hint"><span>Keep matching temp data in memory</span></label>
+          <p class="hint" id="matching-temp-in-memory-hint">Uncheck to write SQLite temporary matching data to disk: lower memory use, slower matching.</p>
+        </div>
         <div id="form-error" class="error" role="alert" hidden></div><button id="submit" class="primary" type="submit">Start sync <span aria-hidden="true">&rarr;</span></button><p class="privacy">Local processing. One active job at a time.</p>
       </form>
     </section>
