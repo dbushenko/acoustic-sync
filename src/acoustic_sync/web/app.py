@@ -13,6 +13,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field, field_validator
 from acoustic_sync.config import DEFAULT_WORKERS
 from acoustic_sync.timeline.rates import parse_rate
+from acoustic_sync.timeline.xml import normalize_timeline_name
 
 from .jobs import ARTIFACTS, JobManager
 from .filesystem import browse
@@ -34,6 +35,12 @@ class JobRequest(BaseModel):
     fps: str = "25"
     confidence_threshold: float = Field(default=70, ge=0, le=100)
     workers: int = Field(default=DEFAULT_WORKERS, ge=1, le=64)
+    timeline_name: str = Field(default="Acoustic Sync", max_length=200)
+
+    @field_validator("timeline_name", mode="before")
+    @classmethod
+    def timeline_name_value(cls, value):
+        return normalize_timeline_name(value)
 
     @field_validator("fps", mode="before")
     @classmethod

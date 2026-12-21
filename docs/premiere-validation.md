@@ -15,11 +15,11 @@ The supplied reference is `E:\Work\multicam-src\multicam.xml`, representing 13 s
 | `dji/DJI_20260807185602_0013_D.MP4` | `clock_drift_or_inconsistent_offset` |
 | `r8/MVI_2029.MP4` | `no_acoustic_match` |
 
-The first three sources are the August DJI clips. Their rejection reason does not prove clock drift; inconsistent acoustic estimates can produce the same flag. All original audio channels are exported enabled. The full local suite passed 181 tests plus 28 subtests, and browser QA confirmed the partial-result UI; see the [validation report](validation-report.md). Manual channel routing and acoustic alignment checks in Premiere remain unperformed.
+The first three sources are the August DJI clips. Their rejection reason does not prove clock drift; inconsistent acoustic estimates can produce the same flag. All original audio channels are exported enabled. At the time of that recorded sample, the full local suite passed 181 tests plus 28 subtests, and browser QA confirmed the partial-result UI; current suite counts are in the [validation report](validation-report.md). Manual channel routing and acoustic alignment checks in Premiere remain unperformed.
 
 ## Prepare
 
-1. Keep original media and reference XML unchanged. Generate a new output XML under a separate output directory using the same media folder and the desired sequence rate.
+1. Keep original media and reference XML unchanged. Generate a new output XML under a separate output directory using the same media folder and the desired sequence rate. The sequence name comes from the export's `timeline_name` (web field **Timeline name**, default `Acoustic Sync`); it does not change the XML filename.
 2. Save the generated manifest, sync map, logs and exporter validation report. Use `--keep-temp` if matching evidence needs inspection.
 3. Confirm every readable source is accounted for, including media with no matching reference. Distinguish unreadable probe errors from playable `extraction_failed` media.
 
@@ -38,7 +38,7 @@ The first three sources are the August DJI clips. Their rejection reason does no
 3. Solo each original channel to verify correct stream/channel routing and enabled state. Check linked audio/video selection, not only audible mix output.
 4. At several events near the beginning, middle and end of each group, compare visible action and audio transients. Record residual timing errors in frames or milliseconds.
 5. Inspect `NOT_SYNCED` orphans interleaved by approximate recording date and `RELATIVE_TIMING_UNKNOWN` disconnected groups. Verify no readable silent or extraction-failed source disappeared.
-6. Inspect flagged drift across the full clip. Confirm the export has not applied unintended speed changes, cuts or corrections.
+6. Inspect flagged drift across the full clip. Confirm the export has not applied unintended speed changes, cuts or corrections. For an edge accepted as `verified_local`, inspect the recorded verified interval; the offset is not claimed or corrected outside it.
 7. Save/reopen the Premiere project and play across group boundaries. Optionally export a fresh FCP XML for a semantic round-trip comparison; byte equality is not expected.
 
 ## Result record

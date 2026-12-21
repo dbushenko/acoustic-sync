@@ -35,6 +35,11 @@ def test_local_ui_and_required_security_headers(client):
     assert response.status_code == 200
     assert 'charset="utf-8"' in response.text
     assert "0-100 threshold" in response.text
+    assert 'for="timeline-name"' in response.text
+    assert 'name="timeline_name"' in response.text
+    assert 'id="timeline-name"' in response.text
+    assert 'value="Acoustic Sync"' in response.text
+    assert 'maxlength="200"' in response.text
     assert "frame-ancestors 'none'" in response.headers["Content-Security-Policy"]
     assert response.headers["Cache-Control"] == "no-store"
 
@@ -94,6 +99,67 @@ def test_invalid_frame_rates_rejected_at_api(client, tmp_path, fps):
     values = request_values(tmp_path)
     values["fps"] = fps
     assert client.post("/api/jobs", json=values, headers=headers(client)).status_code == 422
+
+
+def test_timeline_name_default_custom_and_validation(client, tmp_path):
+    auth = headers(client)
+    values = request_values(tmp_path)
+    response = client.post("/api/jobs", json=values, headers=auth)
+    assert response.status_code == 201
+    assert response.json()["timeline_name"] == "Acoustic Sync"
+
+    values = request_values(tmp_path)
+    values["output_xml"] = str(tmp_path/"custom"/"timeline.xml")
+    values["timeline_name"] = "  Interview day 1  "
+    response = client.post("/api/jobs", json=values, headers=auth)
+    assert response.status_code == 201
+    assert response.json()["timeline_name"] == "Interview day 1"
+
+    for index, value in enumerate(("", "   ", "bad\x01name", "x" * 201, None, 7)):
+        values = request_values(tmp_path)
+        values["output_xml"] = str(tmp_path/f"invalid-{index}"/"timeline.xml")
+        values["timeline_name"] = value
+        assert client.post("/api/jobs", json=values, headers=auth).status_code == 422
+
+
+def test_old_stored_jobs_default_timeline_name(tmp_path, monkeypatch):
+    monkeypatch.setattr(JobManager, "_schedule", lambda self: None)
+    root = tmp_path/"state"
+    identifier = "oldjob"
+    (root/identifier).mkdir(parents=True)
+    (root/identifier/"status.json").write_text(json.dumps({
+        "id": identifier, "status": "completed", "created_at": time.time(),
+        "output_xml": str(tmp_path/"out"/"timeline.xml"), "input_dir": str(tmp_path),
+        "fps": "25", "confidence_threshold": 70, "workers": 1,
+        "started_at": None, "finished_at": None, "error": None, "returncode": 0,
+        "artifacts": []}), encoding="utf-8")
+    manager = JobManager(root)
+    manager.start()
+    try:
+        assert manager.snapshot(identifier)["timeline_name"] == "Acoustic Sync"
+    finally:
+        manager.stop()
+
+
+def test_job_manager_passes_timeline_name_to_pipeline(tmp_path, monkeypatch):
+    manager = JobManager(tmp_path/"state")
+    values = request_values(tmp_path)
+    values["timeline_name"] = "My & Timeline"
+    submitted = manager.submit(values)
+    job = manager.jobs[submitted["id"]]
+    job.update(status="running", started_at=time.time()-1)
+    captured = {}
+    class Process:
+        def __init__(self, args, **kwargs):
+            self.returncode = 0
+            captured["args"] = args
+            Path(values["output_xml"]).write_text("<xmeml/>")
+        def poll(self):
+            return self.returncode
+    monkeypatch.setattr(jobs_module.subprocess, "Popen", Process)
+    manager._run(job)
+    args = captured["args"]
+    assert "--timeline-name=My & Timeline" in args
 
 
 def test_queue_cancel_and_not_found(client, tmp_path):

@@ -69,9 +69,13 @@ def match_reference(payload):
         for candidate in hypotheses:
             cancel.check()
             other = references[candidate["b_stream"]]
-            evidence = refine(candidate, ref, other, sample_rate, cancel, frame_seconds)
+            evidence = refine(candidate, ref, other, sample_rate, cancel, frame_seconds,
+                              profile_a=ref.get("activity_profile"),
+                              profile_b=other.get("activity_profile"))
             score, reason = confidence(candidate, evidence, payload["min_overlap"])
             accepted = reason == "verified" and score >= payload["confidence_threshold"]
+            if accepted and evidence.get("reason") == "verified_local":
+                reason = "verified_local"
             if reason == "verified" and not accepted:
                 reason = "below_confidence_threshold"
             record = {"a_id": ref["media_id"], "b_id": other["media_id"],

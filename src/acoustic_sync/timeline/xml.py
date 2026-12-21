@@ -13,6 +13,7 @@ from fractions import Fraction
 import json
 from pathlib import Path, PureWindowsPath
 import tempfile
+import unicodedata
 from urllib.parse import quote, urlsplit
 import xml.etree.ElementTree as ET
 
@@ -34,6 +35,23 @@ def parse_frame_rate(value: str = "25") -> Fraction:
                          (rate * Fraction(1001, 1000)).denominator == 1):
         raise ValueError(f"Frame rate cannot be represented in FCP7: {value!r}")
     return rate
+
+
+MAX_TIMELINE_NAME_LENGTH = 200
+
+
+def normalize_timeline_name(value) -> str:
+    """Strip and validate the human-facing sequence name."""
+    if not isinstance(value, str):
+        raise ValueError("Timeline name must be a string")
+    name = value.strip()
+    if not name:
+        raise ValueError("Timeline name must not be empty")
+    if len(name) > MAX_TIMELINE_NAME_LENGTH:
+        raise ValueError(f"Timeline name must be at most {MAX_TIMELINE_NAME_LENGTH} characters")
+    if any(unicodedata.category(character) == "Cc" for character in name):
+        raise ValueError("Timeline name must not contain control characters")
+    return name
 
 
 def _number(value, field: str) -> Fraction:
@@ -237,7 +255,8 @@ def _source_bins(parent, clips, files, sequence):
 
 
 def export_xml(sync_map: dict, output_xml: Path, fps: str = "25",
-               width: int | None = None, height: int | None = None) -> dict:
+               width: int | None = None, height: int | None = None,
+               timeline_name: str = "Acoustic Sync") -> dict:
     """Export a sync-map 1.0 as an atomically written FCP7 sequence.
 
     Groups and orphans sort together by their earliest available recording date.
@@ -248,6 +267,7 @@ def export_xml(sync_map: dict, output_xml: Path, fps: str = "25",
     Invalid contracts raise ValueError
     before touching the output. The return value is JSON-serializable.
     """
+    timeline_name = normalize_timeline_name(timeline_name)
     output_xml = _protect_output(output_xml, sync_map.get("media", []))
     sequence_rate = parse_frame_rate(fps)
     if sync_map.get("schema_version") != "1.0":
@@ -354,7 +374,7 @@ def export_xml(sync_map: dict, output_xml: Path, fps: str = "25",
     duration = max((c.end for c in clips), default=0)
     root = ET.Element("xmeml", {"version": "4"})
     sequence = _sub(root, "sequence", id="sequence-1")
-    _sub(sequence, "name", "Acoustic Sync")
+    _sub(sequence, "name", timeline_name)
     _sub(sequence, "duration", duration)
     _rate(sequence, sequence_rate)
     media_node = _sub(sequence, "media")

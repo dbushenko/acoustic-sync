@@ -1,6 +1,6 @@
 # Local validation report
 
-Recorded 2026-09-10; updated 2026-12-20 with parallel matching and the fingerprint cache. This summarizes the completed local test and browser QA results, plus saved sample and benchmark artifacts.
+Recorded 2026-09-10; updated 2026-12-20 with parallel matching and the fingerprint cache, and 2026-12-21 with quality-ranked verification, local-only acceptance and the timeline-name option. This summarizes the completed local test and browser QA results, plus saved sample and benchmark artifacts.
 
 | Check | Result |
 | --- | --- |
@@ -25,6 +25,12 @@ The historical serial matching-only benchmark used 100 eight-second deterministi
 ## Parallel matching and fingerprint cache (2026-12-20)
 
 On 2026-12-20 the current local suite passed 181 tests plus 28 subtests, with one upstream deprecation warning, on Linux 7.0.0-48 with Python 3.14.4, 16 logical CPUs, NumPy 2.5.3 and SciPy 1.18.1. The 100-source matching benchmark retained all 20 groups and 140 accepted matches across 1- and 8-worker runs; workers=8 reduced elapsed matching from 10.107 s to 4.268 s, and a second run with a warm fingerprint cache took 2.153 s. Fingerprint cache hits were 0/100 (cold), 100/0 (warm); corrupt-entry recomputation was exercised by tests. An additional ad hoc run on a preserved 20-source, 281-minute synthetic set took 276.406 s with eight workers and kept the earlier baseline records (18 accepted matches, 432 candidate records, six groups, two unmatched; offsets, accepted flags, reasons, group membership and the unmatched list matched after mapping media IDs to source paths), versus the recorded 1047.678 s serial baseline. Real-media performance remains unmeasured.
+
+## Quality-ranked windows, local-only acceptance and timeline name (2026-12-21)
+
+On 2026-12-21 the local suite passed 265 tests plus 34 subtests with one warning. This includes new tests for the per-reference activity profile and quality-ranked window selection, trimmed-spread outlier handling, local-only acceptance, correct match-log target names, and the web/API/CLI/export timeline-name option. No new dependencies were added. The saved sample browser QA and 13-source artifacts described above predate these changes and were not re-recorded; the new Timeline name field is covered by HTML/API/CLI tests rather than a new browser end-to-end run.
+
+A private local 13-source corpus regression check using preserved reference WAVs (not part of CI) confirmed that the previously accepted short pair `261211-184245.WAV` with `DJI_20261211184331_0004_D.MP4`, the pairs `261211-184350.WAV` with `DJI_20261211184502_0007_D.MP4` and `DJI_20261211184910_0008_D.MP4`, and the match of `261211-184350.WAV` with `DJI_20261211190327_0009_D.MP4` were accepted, while the previously false `0007`–`0008` candidates remained rejected. See [matching](matching.md) for the current window-selection rules. This is local diagnostic evidence, not a measured success rate or Premiere validation.
 
 ## Scope limits
 

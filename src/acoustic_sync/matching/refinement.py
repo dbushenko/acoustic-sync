@@ -1,8 +1,13 @@
-"""Verify only shortlisted offsets using bounded, local FFT correlation windows."""
+"""Verify shortlisted offsets using bounded local FFT correlation windows."""
 import wave
 import numpy as np
 from scipy import signal
 from acoustic_sync.runtime import Cancellation
+from .quality import (SPEECH_MIN_POSITIONS, SPEECH_MIN_QUALITY, ActivityProfile,
+                      combined_quality, select_verification_positions)
+
+LOCAL_MIN_OVERLAP_SECONDS = 120.0
+LOCAL_SEGMENT_SECONDS = 60.0
 
 
 def _read(path, start, count):
@@ -17,29 +22,12 @@ def _read(path, start, count):
     return signal.lfilter([1, -0.95], [1], x)
 
 
-def refine(candidate: dict, a: dict, b: dict, sample_rate: int, cancel: Cancellation, frame_seconds: float) -> dict:
-    """offset = start(b)-start(a); WAV positions account for stream origins."""
-    delta = candidate["offset_samples"]
-    with wave.open(a["wav_path"], "rb") as wav:
-        an = wav.getnframes()
-    with wave.open(b["wav_path"], "rb") as wav:
-        bn = wav.getnframes()
-    ao, bo = a["origin_samples"], b["origin_samples"]
-    low = max(ao, delta + bo)
-    high = min(ao + an, delta + bo + bn)
-    overlap = (high-low)/sample_rate
-    radius = round(0.12 * sample_rate)
-    window = min(round(0.5 * sample_rate), high-low-2*radius)
-    if window < sample_rate // 4:
-        return {"verified": False, "reason": "insufficient_overlap", "overlap_seconds": max(0, overlap)}
-    if candidate.get("anchor_positions"):
-        starts = np.clip(np.array(candidate["anchor_positions"])-window//2, low+radius, high-window-radius).astype(np.int64)
-    else:
-        starts = np.linspace(low+radius, high-window-radius, 7).astype(np.int64)
+def _correlate_windows(a, b, starts, delta, ao, bo, window, radius, cancel):
+    """Return (offset, position, correlation) for each usable window."""
     estimates = []
     correlations = []
     positions = []
-    for position in dict.fromkeys(int(v) for v in starts):
+    for position in starts:
         cancel.check()
         # Search A around the expected location of a fixed B window.
         x = _read(a["wav_path"], position-ao-radius, window+2*radius)
@@ -62,31 +50,44 @@ def refine(candidate: dict, a: dict, b: dict, sample_rate: int, cancel: Cancella
             estimates.append(delta + peak-radius)
             correlations.append(score)
             positions.append(position)
+    return estimates, positions, correlations
+
+
+def summarize_verification(estimates, positions, correlations, sample_rate, frame_seconds,
+                           overlap_low, overlap_high, region_low, region_high, window, selected):
+    """Build evidence from valid windows, trimming one extreme at each end."""
+    overlap = (overlap_high - overlap_low) / sample_rate
     if len(estimates) < 3:
         return {"verified": False, "reason": "weak_local_verification", "overlap_seconds": overlap,
-                "verification_windows": len(estimates)}
-    offsets = np.array(estimates)
-    original_estimates = list(estimates)
-    # Reject isolated false correlation peaks only when a strong stationary
-    # consensus exists. A distributed drift ramp cannot satisfy this gate.
-    stationary_radius = max(2, round(sample_rate*min(.005, frame_seconds/4)))
-    consensus = max((np.abs(offsets-v) <= stationary_radius for v in offsets), key=np.count_nonzero)
-    if np.count_nonzero(consensus) >= max(3, np.ceil(len(offsets)*.75)):
-        estimates = [v for v, keep in zip(estimates, consensus) if keep]
-        positions = [v for v, keep in zip(positions, consensus) if keep]
-        correlations = [v for v, keep in zip(correlations, consensus) if keep]
-        offsets = np.array(estimates)
-    median = int(np.median(offsets))
-    spread = float((np.max(offsets)-np.min(offsets))/sample_rate)
-    # Requiring temporal separation avoids claiming drift coverage from one short area.
-    coverage = (max(positions)-min(positions)+window)/(high-low)
+                "overlap_start_samples": overlap_low, "overlap_end_samples": overlap_high,
+                "verification_windows": len(estimates),
+                "verified_interval_start_samples": region_low,
+                "verified_interval_end_samples": region_high,
+                "verified_interval_start_seconds": region_low / sample_rate,
+                "verified_interval_end_seconds": region_high / sample_rate,
+                "window_start_positions": list(selected)}
+    raw = sorted(zip(estimates, positions, correlations), key=lambda item: item[0])
+    if len(raw) >= 5:
+        dropped = [raw[0][0], raw[-1][0]]
+        retained = raw[1:-1]
+    else:
+        dropped = []
+        retained = raw
+    retained_offsets = [int(item[0]) for item in retained]
+    retained_positions = [int(item[1]) for item in retained]
+    retained_correlations = [float(item[2]) for item in retained]
+    raw_offsets = [int(item[0]) for item in raw]
+    raw_spread = float((max(raw_offsets) - min(raw_offsets)) / sample_rate)
+    spread = float((max(retained_offsets) - min(retained_offsets)) / sample_rate)
+    median = int(np.median(retained_offsets))
+    coverage = (max(retained_positions) - min(retained_positions) + window) / max(1, region_high - region_low)
     drift_ppm = 0.0
-    if max(positions) != min(positions):
+    if max(retained_positions) != min(retained_positions):
         # Ordinary least-squares slope via centered sums avoids a BLAS/LAPACK
         # call for this tiny diagnostic and keeps worker processes from
         # oversubscribing BLAS threads when matching runs in parallel.
-        x = np.asarray(positions, dtype=np.float64)
-        y = np.asarray(offsets, dtype=np.float64)
+        x = np.asarray(retained_positions, dtype=np.float64)
+        y = np.asarray(retained_offsets, dtype=np.float64)
         x -= x.mean()
         y -= y.mean()
         denominator = np.sum(x * x)
@@ -94,8 +95,81 @@ def refine(candidate: dict, a: dict, b: dict, sample_rate: int, cancel: Cancella
             drift_ppm = float((np.sum(x * y) / denominator) * 1e6)
     reason = "clock_drift_or_inconsistent_offset" if spread > frame_seconds else "verified"
     return {"verified": reason == "verified", "reason": reason, "offset_samples": median,
-            "overlap_seconds": overlap, "overlap_start_samples": low, "overlap_end_samples": high,
-            "verification_windows": len(estimates), "correlation": float(np.median(correlations)),
-            "offset_spread_seconds": spread, "uncertainty_seconds": max(1/sample_rate, spread/2),
+            "overlap_seconds": overlap, "overlap_start_samples": overlap_low,
+            "overlap_end_samples": overlap_high, "verification_windows": len(raw),
+            "retained_windows": len(retained), "correlation": float(np.median(retained_correlations)),
+            "offset_spread_seconds": spread, "trimmed_offset_spread_seconds": spread,
+            "raw_offset_spread_seconds": raw_spread, "dropped_offset_samples": dropped,
+            "uncertainty_seconds": max(1/sample_rate, spread/2),
             "verification_coverage": min(1.0, coverage), "drift_ppm": drift_ppm,
-            "window_offsets_samples": estimates, "raw_window_offsets_samples": original_estimates}
+            "window_offsets_samples": retained_offsets, "raw_window_offsets_samples": raw_offsets,
+            "verified_interval_start_samples": region_low,
+            "verified_interval_end_samples": region_high,
+            "verified_interval_start_seconds": region_low / sample_rate,
+            "verified_interval_end_seconds": region_high / sample_rate,
+            "window_start_positions": list(selected)}
+
+
+def _local_segment(low, high, sample_rate, window, radius, profile_a, profile_b,
+                   delta, ao, bo):
+    """Return the first full 60 s segment with enough two-sided speech activity."""
+    segment = round(LOCAL_SEGMENT_SECONDS * sample_rate)
+    for start in range(low, high - segment + 1, segment):
+        check = np.arange(start + radius, start + segment - window - radius + 1,
+                          max(1, window), dtype=np.int64)
+        if check.size == 0:
+            continue
+        scores = combined_quality(profile_a, profile_b, check, window, ao, bo, delta)
+        if int(np.count_nonzero(scores >= SPEECH_MIN_QUALITY)) >= SPEECH_MIN_POSITIONS:
+            return start, start + segment
+    return None
+
+
+def refine(candidate: dict, a: dict, b: dict, sample_rate: int, cancel: Cancellation,
+           frame_seconds: float, profile_a: ActivityProfile | None = None,
+           profile_b: ActivityProfile | None = None) -> dict:
+    """offset = start(b)-start(a); WAV positions account for stream origins."""
+    delta = candidate["offset_samples"]
+    with wave.open(a["wav_path"], "rb") as wav:
+        an = wav.getnframes()
+    with wave.open(b["wav_path"], "rb") as wav:
+        bn = wav.getnframes()
+    ao, bo = a["origin_samples"], b["origin_samples"]
+    low = max(ao, delta + bo)
+    high = min(ao + an, delta + bo + bn)
+    overlap = (high-low)/sample_rate
+    radius = round(0.12 * sample_rate)
+    window = min(round(0.5 * sample_rate), high-low-2*radius)
+    if window < sample_rate // 4:
+        return {"verified": False, "reason": "insufficient_overlap", "overlap_seconds": max(0, overlap)}
+    anchors = candidate.get("anchor_positions")
+    starts = select_verification_positions(
+        anchors, profile_a, profile_b, low=low, high=high, window=window, radius=radius,
+        delta=delta, origin_a=ao, origin_b=bo)
+    estimates, positions, correlations = _correlate_windows(
+        a, b, starts, delta, ao, bo, window, radius, cancel)
+    result = summarize_verification(estimates, positions, correlations, sample_rate, frame_seconds,
+                                    low, high, low, high, window, starts)
+    if (result["reason"] == "clock_drift_or_inconsistent_offset"
+            and overlap >= LOCAL_MIN_OVERLAP_SECONDS
+            and profile_a is not None and profile_b is not None):
+        segment = _local_segment(low, high, sample_rate, window, radius,
+                                 profile_a, profile_b, delta, ao, bo)
+        if segment is None:
+            return result
+        local_low, local_high = segment
+        local_starts = select_verification_positions(
+            anchors, profile_a, profile_b, low=local_low, high=local_high, window=window,
+            radius=radius, delta=delta, origin_a=ao, origin_b=bo)
+        local_estimates, local_positions, local_correlations = _correlate_windows(
+            a, b, local_starts, delta, ao, bo, window, radius, cancel)
+        local = summarize_verification(local_estimates, local_positions, local_correlations,
+                                       sample_rate, frame_seconds, low, high,
+                                       local_low, local_high, window, local_starts)
+        if local["verified"]:
+            local["reason"] = "verified_local"
+            local["local_only"] = True
+            local["global_offset_spread_seconds"] = result["offset_spread_seconds"]
+            local["global_reason"] = result["reason"]
+            return local
+    return result

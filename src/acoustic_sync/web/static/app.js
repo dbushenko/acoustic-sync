@@ -87,6 +87,7 @@ $("job-form").addEventListener("submit", async event => {
     const values = Object.fromEntries(new FormData(event.target));
     for (const key of ["confidence_threshold", "workers"]) values[key] = Number(values[key]);
     values.input_dir = values.input_dir.trim(); values.output_xml = values.output_xml.trim();
+    if (typeof values.timeline_name === "string") values.timeline_name = values.timeline_name.trim();
     const job = await api("/api/jobs", {method: "POST", body: JSON.stringify(values)});
     selected = job.id; render(job); await refresh();
   } catch (e) { error("form-error", e.message); }

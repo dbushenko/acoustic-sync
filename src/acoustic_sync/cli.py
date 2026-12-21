@@ -37,6 +37,8 @@ def _export_options(parser):
     parser.add_argument("--fps", default="25", help="25, 29.97, or exact rational such as 30000/1001")
     parser.add_argument("--width", type=int)
     parser.add_argument("--height", type=int)
+    parser.add_argument("--timeline-name", default="Acoustic Sync",
+                        help="Sequence name shown in the exported timeline")
 
 
 def parser():
@@ -120,10 +122,14 @@ def main(argv=None):
             print(json.dumps({"cache_dir": str(cache.cache_dir), "removed": removed}, indent=2))
             return 0
         from acoustic_sync.timeline.rates import parse_rate
+        from acoustic_sync.timeline.xml import normalize_timeline_name
         parse_rate(getattr(args, "fps", "25"))
+        if args.command in ("run", "export"):
+            normalize_timeline_name(args.timeline_name)
         if args.command == "export":
             from acoustic_sync.timeline.fcp7 import export_xml
-            summary = export_xml(read_json(args.sync_map, "sync_map"), args.output_xml, fps=args.fps, width=args.width, height=args.height)
+            summary = export_xml(read_json(args.sync_map, "sync_map"), args.output_xml, fps=args.fps,
+                                 width=args.width, height=args.height, timeline_name=args.timeline_name)
             print(json.dumps(summary, indent=2))
             return 0
         config = Config(sample_rate=args.sample_rate, confidence_threshold=args.confidence_threshold,
@@ -136,7 +142,8 @@ def main(argv=None):
             raise ValueError("FFmpeg and FFprobe must be available on PATH. Run acoustic-sync doctor.")
         if args.command == "run":
             from acoustic_sync.pipeline import run
-            result = run(args.input_dir, args.output_xml, config, cancel, args.width, args.height)
+            result = run(args.input_dir, args.output_xml, config, cancel, args.width, args.height,
+                         timeline_name=args.timeline_name)
             log.info("%s: %s (%.2fs)", result["status"], args.output_xml, result["elapsed_seconds"])
             return 2 if result["status"] == "partial" else 0
         if args.command == "extract":
