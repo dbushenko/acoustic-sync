@@ -5,7 +5,12 @@ import json
 import pytest
 from jsonschema import ValidationError
 
-from acoustic_sync.config import Config
+from acoustic_sync.config import (
+    Config,
+    DEFAULT_MIN_SUPPORT,
+    MIN_SUPPORT_MAX,
+    MIN_SUPPORT_MIN,
+)
 from acoustic_sync.contracts import atomic_json, read_json, validate
 from acoustic_sync.pipeline import OutputLock, cleanup_temp
 
@@ -220,10 +225,55 @@ def test_output_lock_rejects_second_owner_and_releases_after_exception(tmp_path)
 
 @pytest.mark.parametrize("field,value", [("workers", True), ("workers", 1.5),
                                         ("sample_rate", 22050.0), ("timeout", True),
-                                        ("min_overlap", True), ("keep_temp", "false")])
+                                        ("min_overlap", True), ("keep_temp", "false"),
+                                        ("min_support", True), ("min_support", 8.0),
+                                        ("min_support", 8.5), ("min_support", "8"),
+                                        ("min_support", None)])
 def test_config_rejects_wrong_python_types(field, value):
     with pytest.raises((TypeError, ValueError)):
         Config(**{field: value})
+
+
+def test_min_support_constants_and_default():
+    assert (DEFAULT_MIN_SUPPORT, MIN_SUPPORT_MIN, MIN_SUPPORT_MAX) == (8, 4, 100000)
+    assert Config().min_support == 8
+
+
+@pytest.mark.parametrize("value", [MIN_SUPPORT_MIN, MIN_SUPPORT_MAX])
+def test_config_accepts_min_support_bounds(value):
+    assert Config(min_support=value).min_support == value
+
+
+@pytest.mark.parametrize("value", [3, 100001, 8.0, 8.5, True, "8", None])
+def test_config_rejects_invalid_min_support_with_range_message(value):
+    with pytest.raises(ValueError) as excinfo:
+        Config(min_support=value)
+    message = str(excinfo.value)
+    assert "min_support" in message
+    assert "4" in message and "100000" in message
+
+
+def test_config_min_support_serialization_and_field_order():
+    from dataclasses import asdict, fields
+
+    names = [f.name for f in fields(Config)]
+    assert names == [
+        "sample_rate", "confidence_threshold", "workers", "timeout", "fps",
+        "keep_temp", "min_overlap", "fingerprint_cache_enabled",
+        "fingerprint_cache_dir", "fingerprint_cache_limit_bytes", "min_support",
+    ]
+    assert names[-1] == "min_support"
+    config = Config(min_support=9)
+    assert config.to_dict()["min_support"] == 9
+    assert asdict(config)["min_support"] == 9
+    assert list(config.to_dict()) == names
+    assert Config().to_dict()["min_support"] == 8
+
+
+def test_config_positional_creation_still_works():
+    legacy = Config(22050, 70.0, 1, 3600.0, "25", False, 1.0, False, "")
+    assert legacy.min_support == DEFAULT_MIN_SUPPORT
+    assert legacy.to_dict()["min_support"] == 8
 
 
 @pytest.mark.parametrize("field", ["sample_rate", "offset_samples"])

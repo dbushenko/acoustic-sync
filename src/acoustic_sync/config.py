@@ -5,6 +5,9 @@ import math
 
 DEFAULT_WORKERS = min(8, os.cpu_count() or 1)
 DEFAULT_FINGERPRINT_CACHE_LIMIT_BYTES = 20 * 1024 ** 3
+DEFAULT_MIN_SUPPORT = 8
+MIN_SUPPORT_MIN = 4
+MIN_SUPPORT_MAX = 100000
 
 
 def default_fingerprint_cache_dir():
@@ -24,6 +27,7 @@ class Config:
     fingerprint_cache_enabled: bool = True
     fingerprint_cache_dir: str = field(default_factory=default_fingerprint_cache_dir)
     fingerprint_cache_limit_bytes: int = DEFAULT_FINGERPRINT_CACHE_LIMIT_BYTES
+    min_support: int = DEFAULT_MIN_SUPPORT
 
     def __post_init__(self):
         if type(self.sample_rate) is not int or type(self.workers) is not int:
@@ -46,6 +50,10 @@ class Config:
             raise ValueError("workers must be between 1 and 64")
         if not all(math.isfinite(v) and v > 0 for v in (self.timeout, self.min_overlap)):
             raise ValueError("timeout and min_overlap must be finite and positive")
+        if type(self.min_support) is not int or not MIN_SUPPORT_MIN <= self.min_support <= MIN_SUPPORT_MAX:
+            raise ValueError(
+                f"min_support must be an integer between {MIN_SUPPORT_MIN} and {MIN_SUPPORT_MAX}"
+            )
 
     def to_dict(self):
         return asdict(self)

@@ -16,6 +16,7 @@ def main():
     for schema in schemas:
         json.loads(schema.read_text(encoding="utf-8"))
     assert root.joinpath("web", "static", "index.html").is_file(), "Web assets missing"
+    assert root.joinpath("web", "static", "settings.js").is_file(), "Web settings module missing"
     print(f"Installed acoustic-sync {dist.version}: entry point, {len(schemas)} schemas and web assets present")
 
 

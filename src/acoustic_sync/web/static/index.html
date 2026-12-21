@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Acoustic Sync - Local studio</title>
   <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/settings.js" defer></script>
   <script src="/static/app.js" defer></script>
 </head>
 <body>
@@ -13,12 +14,13 @@
   <section class="intro"><p class="eyebrow">AUDIO TO ALIGNED TIMELINES</p><h1>Synchronize your recordings.</h1><p>Match local footage by sound. Export an FCP7 timeline for Premiere Pro.</p></section>
   <div class="workspace">
     <section class="panel setup"><div class="panel-heading"><span class="step">01</span><h2>Set up a sync</h2></div>
-      <form id="job-form">
+      <form id="job-form" novalidate>
         <label for="input">Source folder</label><div class="path-field"><input id="input" name="input_dir" required placeholder="Choose your footage folder" autocomplete="off"><button id="browse-input" type="button" class="secondary" aria-label="Browse for source folder">Browse...</button></div><p class="hint">Includes footage in subfolders. You can also paste a path.</p>
         <label for="output">Output XML path</label><div class="path-field"><input id="output" name="output_xml" required placeholder="Choose where to save the timeline" autocomplete="off"><button id="browse-output" type="button" class="secondary" aria-label="Browse for output XML">Browse...</button></div><p class="hint">XML, JSON reports and logs go in this folder. Existing outputs may be replaced.</p>
         <div class="settings">
           <div><label for="fps-preset">Frame rate</label><select id="fps-preset"><option value="24000/1001">23.976</option><option value="24">24</option><option value="25" selected>25</option><option value="30000/1001">29.97</option><option value="30">30</option><option value="50">50</option><option value="60000/1001">59.94</option><option value="60">60</option><option value="100">100</option><option value="120000/1001">119.88</option><option value="120">120</option><option value="custom">Custom...</option></select><div id="fps-custom" hidden><label for="fps">Exact frame rate</label><input id="fps" name="fps" value="25" required aria-describedby="fps-hint" autocomplete="off"></div><span class="hint" id="fps-hint">Choose Custom to type a rate or fraction.</span></div>
-          <div><label for="threshold">Confidence</label><input id="threshold" name="confidence_threshold" type="number" min="0" max="100" step="1" value="70" required><span class="hint">0-100 threshold</span></div>
+          <div><label for="threshold">Confidence</label><input id="threshold" name="confidence_threshold" type="number" min="0" max="100" step="1" value="70" required aria-describedby="threshold-hint"><span class="hint" id="threshold-hint">Acceptance score from 0 to 100 (default 70). Verified matches scoring below this threshold are rejected. Lower values accept weaker evidence and need more manual review; the support, overlap and ambiguity gates still apply.</span></div>
+          <div><label for="min-support">Min support</label><input id="min-support" name="min_support" type="number" min="4" max="100000" step="1" value="8" required aria-describedby="min-support-hint"><span class="hint" id="min-support-hint">Whole number from 4 to 100000 (default 8). Support is the number of agreeing anchor positions (audio landmarks) behind a candidate offset. Candidates with fewer supporting anchor positions than this threshold skip local verification and cannot be accepted. Raise it to be stricter, at the risk of skipping quiet, noisy or short recordings; lower it to check more candidates for weaker matches, with a risk of false matches and longer runs.</span></div>
           <div><label for="workers">Workers</label><input id="workers" name="workers" type="number" min="1" max="64" step="1" value="8" required><span class="hint">Parallel extraction and matching</span></div>
         </div>
         <div id="form-error" class="error" role="alert" hidden></div><button id="submit" class="primary" type="submit">Start sync <span aria-hidden="true">&rarr;</span></button><p class="privacy">Local processing. One active job at a time.</p>

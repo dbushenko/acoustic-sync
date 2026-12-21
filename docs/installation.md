@@ -12,7 +12,7 @@ For a full installation including missing system dependencies and the web UI:
 | Linux (apt-based, Python 3.12+ available) | `bash install.sh` | `bash run-web.sh` |
 | macOS (Homebrew installed) | `bash install.sh` | `bash run-web.sh` |
 
-On macOS, `chmod +x install.command run-web.command` also enables the Finder double-click launchers. Run installers as your normal user; they request administrative privileges only for system packages. Internet access is required for dependency downloads. Default installation includes Python packages for both the CLI and UI, Python when missing, and FFmpeg/ffprobe. Use `--profile dev` (PowerShell: `-Profile dev`) to include development/test dependencies too.
+On macOS, `chmod +x install.command run-web.command` also enables the Finder double-click launchers. Run installers as your normal user; they request administrative privileges only for system packages. Internet access is required for dependency downloads. Default installation includes Python packages for both the CLI and UI, Python when missing, and FFmpeg/ffprobe. Use `--profile dev` (PowerShell: `-Profile dev`) to include development/test dependencies too. The dev profile and the full `python -m pytest -m 'not ffmpeg'` run also require Node.js 18+ on `PATH` for the JavaScript settings test (`node --test tests/js/settings.test.js`, invoked by the pytest wrapper). The installers do not install Node.js: install Node.js 18+ separately before running the full test suite. Without Node.js (or with an older version), the pytest wrapper fails with a clear message instead of skipping the test. See [development](development.md) for the Node commands.
 
 Launchers open the default browser after the server is ready. Keep their terminal open; Ctrl+C stops the server. Disable browser opening with `run-web.bat -NoBrowser` or `bash run-web.sh --no-browser`. A different port can be selected with `run-web.bat -Port 9000` or `bash run-web.sh 9000`. Defaults are port 8765 and project-local `results/web-state`. On a machine without a desktop browser, open the printed URL manually. The UI remains bound to localhost.
 
@@ -55,6 +55,8 @@ python3.12 -m venv .venv
 ```
 
 On Windows substitute `py -3.12 -m venv .venv`, `.venv\Scripts\python.exe`, and `.venv\Scripts\acoustic-sync.exe`. Replace `web.txt` with `runtime.txt` or `dev.txt` as needed. `dev.txt` includes web and build dependencies. Always install build tools before using `--no-build-isolation`.
+
+A manual dev installation (`dev.txt` or `-e '.[web,dev]'`) also needs Node.js 18+ installed separately on `PATH` before running the full `python -m pytest -m 'not ffmpeg'` suite or `node --test tests/js/settings.test.js`. The installers do not install Node.js. Check it with `node --version`; if Node.js is missing or older than 18, the pytest wrapper fails with an explicit message and does not skip the JavaScript settings test.
 
 ## Troubleshooting
 

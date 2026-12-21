@@ -1,8 +1,11 @@
 """Explainable heuristic evidence score, deliberately not a probability."""
 import math
 
+from acoustic_sync.config import DEFAULT_MIN_SUPPORT
 
-def confidence(candidate: dict, verification: dict, minimum_overlap: float = 1.0) -> tuple[float, str]:
+
+def confidence(candidate: dict, verification: dict, minimum_overlap: float = 1.0,
+               min_support: int = DEFAULT_MIN_SUPPORT) -> tuple[float, str]:
     if not verification.get("verified"):
         return 0.0, verification.get("reason", "unverified")
     support = candidate["support"]
@@ -19,7 +22,7 @@ def confidence(candidate: dict, verification: dict, minimum_overlap: float = 1.0
     }
     score = round(min(100, sum(components.values())), 2)
     verification["score_components"] = components
-    if support < 8 or span < min(0.7, minimum_overlap) or overlap < minimum_overlap:
+    if support < min_support or span < min(0.7, minimum_overlap) or overlap < minimum_overlap:
         return min(score, 49), "insufficient_evidence"
     if alternative >= support * 0.8:
         return min(score, 49), "ambiguous_repeated_content"

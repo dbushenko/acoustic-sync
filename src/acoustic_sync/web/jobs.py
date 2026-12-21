@@ -12,6 +12,8 @@ import threading
 import time
 import uuid
 
+from acoustic_sync.config import DEFAULT_MIN_SUPPORT
+
 TERMINAL = {"completed", "partial", "failed", "cancelled", "interrupted"}
 ARTIFACTS = {"timeline.xml", "run_report.json", "media_manifest.json", "sync_map.json", "run.log"}
 
@@ -102,6 +104,8 @@ class JobManager:
             self.thread.join()
 
     def submit(self, values):
+        values = dict(values)
+        values.setdefault("min_support", DEFAULT_MIN_SUPPORT)
         with self.lock:
             if self.stopping.is_set():
                 raise RuntimeError("Server is shutting down")
@@ -181,7 +185,9 @@ class JobManager:
         command = [sys.executable, "-m", "acoustic_sync", "run", "--input_dir", job["input_dir"],
                    "--output_xml", str(output), "--fps", str(job["fps"]),
                    "--confidence-threshold", str(job["confidence_threshold"]),
-                   "--workers", str(job["workers"]), "--cancel-file", str(directory / "cancel")]
+                   "--workers", str(job["workers"]),
+                   "--min-support", str(job.get("min_support", DEFAULT_MIN_SUPPORT)),
+                   "--cancel-file", str(directory / "cancel")]
         try:
             output.parent.mkdir(parents=True, exist_ok=True)
             with (directory / "console.log").open("wb") as log:

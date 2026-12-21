@@ -141,6 +141,7 @@ def match(manifest_path: Path, sync_map_path: Path, config: Config, cancel: Canc
                              "sample_rate": sample_rate, "frame_seconds": frame_seconds,
                              "min_overlap": config.min_overlap,
                              "confidence_threshold": config.confidence_threshold,
+                             "min_support": config.min_support,
                              "cancel_path": cancel_path})
         results = {}
         matched = 0
@@ -157,10 +158,12 @@ def match(manifest_path: Path, sync_map_path: Path, config: Config, cancel: Canc
             run_tasks(match_reference, payloads, workers, cancel, match_done,
                       initializer=open_readonly_index,
                       initargs=(str(Path(temporary.name) / "index.sqlite"),))
+        skipped_low_support = 0
         for stream_id, ref in enumerate(references):
             result = results.get(stream_id)
             if result is None:
                 raise RuntimeError(f"Missing matching result for stream {stream_id}")
+            skipped_low_support += result["skipped_low_support_candidates"]
             log.info("Matching %d/%d: %d fingerprint hypotheses", stream_id + 1, len(references),
                      result["hypotheses"])
             for record in result["records"]:
@@ -191,7 +194,8 @@ def match(manifest_path: Path, sync_map_path: Path, config: Config, cancel: Canc
                 "verification_seconds": verification_seconds,
                 "fingerprint_cache_hits": cache_hits,
                 "fingerprint_cache_misses": cache_misses,
-                "accepted_matches": sum(m["accepted"] for m in matches)}}
+                "accepted_matches": sum(m["accepted"] for m in matches),
+                "skipped_low_support_candidates": skipped_low_support}}
         cancel.check()
         validate(sync, "sync_map")
         atomic_json(sync_map_path, sync)

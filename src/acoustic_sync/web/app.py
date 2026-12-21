@@ -11,7 +11,8 @@ from urllib.parse import urlsplit
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field, field_validator
-from acoustic_sync.config import DEFAULT_WORKERS
+from acoustic_sync.config import (DEFAULT_MIN_SUPPORT, DEFAULT_WORKERS, MIN_SUPPORT_MAX,
+                                  MIN_SUPPORT_MIN)
 from acoustic_sync.timeline.rates import parse_rate
 
 from .jobs import ARTIFACTS, JobManager
@@ -34,6 +35,16 @@ class JobRequest(BaseModel):
     fps: str = "25"
     confidence_threshold: float = Field(default=70, ge=0, le=100)
     workers: int = Field(default=DEFAULT_WORKERS, ge=1, le=64)
+    min_support: int = DEFAULT_MIN_SUPPORT
+
+    @field_validator("min_support", mode="before")
+    @classmethod
+    def minimum_support(cls, value):
+        if type(value) is not int or not MIN_SUPPORT_MIN <= value <= MIN_SUPPORT_MAX:
+            raise ValueError(
+                f"min_support must be an integer between {MIN_SUPPORT_MIN} and {MIN_SUPPORT_MAX}"
+            )
+        return value
 
     @field_validator("fps", mode="before")
     @classmethod
@@ -185,7 +196,7 @@ def create_app(state_dir: Path | None = None):
 
     @app.get("/static/{name}")
     def static(name: str):
-        if name not in {"app.js", "style.css"}:
+        if name not in {"app.js", "settings.js", "style.css"}:
             raise HTTPException(404)
         return FileResponse(STATIC / name)
 

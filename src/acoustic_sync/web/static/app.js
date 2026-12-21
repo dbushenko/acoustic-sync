@@ -80,12 +80,19 @@ async function refresh() {
   } catch (e) { $("connection").textContent = `Connection issue: ${e.message}`; }
   finally { busy = false; }
 }
-$("job-form").addEventListener("submit", async event => {
-  event.preventDefault(); error("form-error", null); $("submit").disabled = true;
+const form = $("job-form");
+const settingsApi = globalThis.AcousticSyncSettings;
+let storage = null;
+try { storage = globalThis.localStorage; } catch (_) { /* Storage access can throw; the form stays usable. */ }
+function persistSettings() { settingsApi.saveSettings(form, storage, $("fps-preset").value); }
+form.addEventListener("submit", async event => {
+  event.preventDefault(); error("form-error", null);
+  const message = settingsApi.validateForm(event.target);
+  if (message) { error("form-error", message); return; }
+  $("submit").disabled = true;
   try {
     token = (await api("/api/session")).token;
-    const values = Object.fromEntries(new FormData(event.target));
-    for (const key of ["confidence_threshold", "workers"]) values[key] = Number(values[key]);
+    const values = settingsApi.convertNumericFields(settingsApi.fieldsFromForm(event.target));
     values.input_dir = values.input_dir.trim(); values.output_xml = values.output_xml.trim();
     const job = await api("/api/jobs", {method: "POST", body: JSON.stringify(values)});
     selected = job.id; render(job); await refresh();
@@ -97,35 +104,27 @@ $("cancel").onclick = async () => {
   try { token = (await api("/api/session")).token; render(await api(`/api/jobs/${encodeURIComponent(selected)}/cancel`, {method: "POST"})); }
   catch (e) { error("job-error", e.message); $("cancel").disabled = false; }
 };
-function saveSettings() {
-  try { localStorage.setItem("acoustic-sync.settings", JSON.stringify({
-    version: 1, fields: Object.fromEntries(new FormData($("job-form"))), preset: $("fps-preset").value
-  })); }
-  catch (_) { /* Storage may be disabled; the form remains usable. */ }
+const settings = settingsApi.restoreSettings(form, storage);
+let saved = settings ? {preset: settings.preset, value: settings.fields?.fps} : null;
+if (!saved) {
+  try {
+    const legacy = storage ? storage.getItem("acoustic-sync.fps") : null;
+    saved = legacy ? JSON.parse(legacy) : null;
+  } catch (_) { saved = null; }
 }
-try {
-  const settings = JSON.parse(localStorage.getItem("acoustic-sync.settings"));
-  if (settings?.version === 1 && settings.fields && typeof settings.fields === "object") {
-    for (const field of $("job-form").elements) {
-      const value = settings.fields[field.name];
-      if (field.name && typeof value === "string" && ["INPUT", "SELECT", "TEXTAREA"].includes(field.tagName)) field.value = value;
-    }
-  }
-  const saved = settings?.version === 1 ? {preset: settings.preset, value: settings.fields?.fps} : JSON.parse(localStorage.getItem("acoustic-sync.fps"));
-  if (saved && typeof saved.value === "string" && Array.from($("fps-preset").options).some(o => o.value === saved.preset)) {
-    $("fps-preset").value = saved.preset;
-    $("fps").value = saved.preset === "custom" ? saved.value : saved.preset;
-    $("fps-custom").hidden = saved.preset !== "custom";
-  }
-} catch (_) { /* Ignore unavailable storage or an invalid saved preference. */ }
-$("job-form").addEventListener("input", saveSettings);
-$("job-form").addEventListener("change", saveSettings);
+if (saved && typeof saved.value === "string" && Array.from($("fps-preset").options).some(o => o.value === saved.preset)) {
+  $("fps-preset").value = saved.preset;
+  $("fps").value = saved.preset === "custom" ? saved.value : saved.preset;
+  $("fps-custom").hidden = saved.preset !== "custom";
+}
+form.addEventListener("input", persistSettings);
+form.addEventListener("change", persistSettings);
 $("fps-preset").onchange = () => {
   const custom = $("fps-preset").value === "custom";
   $("fps-custom").hidden = !custom;
   if (custom) $("fps").focus();
   else $("fps").value = $("fps-preset").value;
-  saveSettings();
+  persistSettings();
 };
 
 function sourceOutputPath() {
@@ -133,7 +132,7 @@ function sourceOutputPath() {
   if (!source) return;
   const separator = source.includes("\\") ? "\\" : "/";
   $("output").value = source.replace(/[\\/]+$/, "") + separator + "timeline.xml";
-  saveSettings();
+  persistSettings();
 }
 $("input").addEventListener("change", sourceOutputPath);
 
@@ -205,7 +204,7 @@ $("picker-select").onclick = () => {
   }
   $(pickerMode).value = value;
   if (pickerMode === "input") sourceOutputPath();
-  saveSettings();
+  persistSettings();
   $("path-picker").close(); $(pickerMode).focus();
 };
 refresh(); setInterval(refresh, 1200);

@@ -365,3 +365,20 @@ def test_extract_preserves_original_error_if_ownership_marker_cannot_be_written(
     monkeypatch.setattr(preprocess, "atomic_json", failing_write)
     with pytest.raises(OSError, match="ownership marker disk failure"):
         preprocess.extract(root, tmp_path / "manifest.json", Config(workers=1), temp_dir=tmp_path / "refs")
+
+
+def test_extract_records_min_support_in_manifest(tmp_path, monkeypatch):
+    root = tmp_path / "input"
+    touch(root, "clip.mov")
+    mock_probe(monkeypatch, [video(), audio()])
+
+    def ffmpeg(args, cancel, timeout):
+        Path(args[-1]).write_bytes(b"wav")
+        return ""
+
+    monkeypatch.setattr(preprocess, "run_process", ffmpeg)
+    output = tmp_path / "manifest.json"
+    result = preprocess.extract(root, output, Config(workers=1, min_support=9),
+                                temp_dir=tmp_path / "refs")
+    assert result["config"]["min_support"] == 9
+    assert json.loads(output.read_text(encoding="utf-8"))["config"]["min_support"] == 9

@@ -32,6 +32,9 @@ jobs:
           cache-dependency-path: |
             pyproject.toml
             requirements/*.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
       - name: Install locked development environment
         run: |
           python -m pip install -r requirements/dev.txt

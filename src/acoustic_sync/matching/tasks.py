@@ -64,13 +64,27 @@ def match_reference(payload):
         ref = references[stream_id]
         sample_rate = payload["sample_rate"]
         frame_seconds = payload["frame_seconds"]
+        min_support = payload["min_support"]
         hypotheses = candidates(index, stream_id, sample_rate, cancel)
         records = []
+        skipped = 0
         for candidate in hypotheses:
             cancel.check()
             other = references[candidate["b_stream"]]
+            if candidate["support"] < min_support:
+                evidence = {**candidate, "verified": False, "reason": "insufficient_evidence",
+                            "verification_skipped": True}
+                record = {"a_id": ref["media_id"], "b_id": other["media_id"],
+                          "a_stream": ref["stream_index"], "b_stream": other["stream_index"],
+                          "offset_samples": candidate["offset_samples"], "confidence": 0.0,
+                          "accepted": False, "reason": "insufficient_evidence", "evidence": evidence}
+                record["offset_seconds"] = record["offset_samples"] / sample_rate
+                records.append(record)
+                skipped += 1
+                continue
             evidence = refine(candidate, ref, other, sample_rate, cancel, frame_seconds)
-            score, reason = confidence(candidate, evidence, payload["min_overlap"])
+            score, reason = confidence(candidate, evidence, payload["min_overlap"],
+                                       min_support=min_support)
             accepted = reason == "verified" and score >= payload["confidence_threshold"]
             if reason == "verified" and not accepted:
                 reason = "below_confidence_threshold"
@@ -82,7 +96,8 @@ def match_reference(payload):
             record["offset_seconds"] = record["offset_samples"] / sample_rate
             records.append(record)
         return {"stream_id": stream_id, "hypotheses": len(hypotheses),
-                "records": records, "seconds": time.monotonic() - started}
+                "records": records, "skipped_low_support_candidates": skipped,
+                "seconds": time.monotonic() - started}
     finally:
         if owns_index:
             index.close()
