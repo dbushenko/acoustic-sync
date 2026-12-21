@@ -82,6 +82,7 @@ class JobManager:
                     continue
                 if not all(key in job for key in ("status", "created_at", "output_xml", "input_dir")):
                     continue
+                job.setdefault("timeline_name", "Acoustic Sync")
                 if job["status"] not in TERMINAL:
                     job.update(status="interrupted", finished_at=time.time(), error="Server restarted; submit again to resume work.")
                     self.save(job)
@@ -113,6 +114,7 @@ class JobManager:
                 raise OverflowError("Queue is full; wait for a job to finish")
             job = dict(values, id=uuid.uuid4().hex, status="queued", created_at=time.time(), started_at=None,
                        finished_at=None, error=None, returncode=None, artifacts=[])
+            job.setdefault("timeline_name", "Acoustic Sync")
             self.save(job)
             self.jobs[job["id"]] = job
         self.wake.set()
@@ -181,7 +183,8 @@ class JobManager:
         command = [sys.executable, "-m", "acoustic_sync", "run", "--input_dir", job["input_dir"],
                    "--output_xml", str(output), "--fps", str(job["fps"]),
                    "--confidence-threshold", str(job["confidence_threshold"]),
-                   "--workers", str(job["workers"]), "--cancel-file", str(directory / "cancel")]
+                   "--workers", str(job["workers"]), "--cancel-file", str(directory / "cancel"),
+                   f"--timeline-name={job.get('timeline_name', 'Acoustic Sync')}"]
         try:
             output.parent.mkdir(parents=True, exist_ok=True)
             with (directory / "console.log").open("wb") as log:

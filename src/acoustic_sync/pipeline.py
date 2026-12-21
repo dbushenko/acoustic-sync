@@ -45,7 +45,8 @@ class OutputLock:
 
 
 def run(input_dir: Path, output_xml: Path, config: Config, cancel: Cancellation | None = None,
-        width: int | None = None, height: int | None = None) -> dict:
+        width: int | None = None, height: int | None = None,
+        timeline_name: str = "Acoustic Sync") -> dict:
     from acoustic_sync.extraction.preprocess import extract
     from acoustic_sync.matching.engine import match
     from acoustic_sync.timeline.fcp7 import export_xml
@@ -79,7 +80,8 @@ def run(input_dir: Path, output_xml: Path, config: Config, cancel: Cancellation 
             cancel.check()
             progress("export", 0, 1, "Building FCP7 XML")
             tick = time.monotonic()
-            exported = export_xml(sync, output_xml, fps=config.fps, width=width, height=height)
+            exported = export_xml(sync, output_xml, fps=config.fps, width=width, height=height,
+                                  timeline_name=timeline_name)
             report["stages"]["export_seconds"] = time.monotonic()-tick
             report["export"] = exported
             report["statistics"] = sync["statistics"]

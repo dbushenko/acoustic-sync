@@ -10,6 +10,36 @@ from acoustic_sync.timeline import export_xml
 from tests.fixtures.audio import recording, write_wav
 
 
+def test_pipeline_forwards_timeline_name(tmp_path, monkeypatch):
+    import acoustic_sync.extraction.preprocess as preprocess
+    import acoustic_sync.matching.engine as engine
+    import acoustic_sync.timeline.fcp7 as fcp7
+    from acoustic_sync import pipeline
+
+    def fake_extract(input_dir, manifest_path, config, cancel, progress, temp):
+        return {"media": [{"id": "a", "status": "ready"}]}
+
+    def fake_match(manifest_path, sync_map_path, config, cancel, progress):
+        return {"media": [], "groups": [], "unmatched_clips": [], "warnings": [],
+                "statistics": {}}
+
+    captured = {}
+
+    def fake_export(sync, output_xml, fps="25", width=None, height=None,
+                    timeline_name="Acoustic Sync"):
+        captured["timeline_name"] = timeline_name
+        return {"warnings": []}
+
+    monkeypatch.setattr(preprocess, "extract", fake_extract)
+    monkeypatch.setattr(engine, "match", fake_match)
+    monkeypatch.setattr(fcp7, "export_xml", fake_export)
+    report = pipeline.run(tmp_path / "input", tmp_path / "output" / "timeline.xml",
+                          Config(workers=1, fingerprint_cache_enabled=False),
+                          timeline_name="Pipeline Timeline")
+    assert report["status"] == "completed"
+    assert captured["timeline_name"] == "Pipeline Timeline"
+
+
 @pytest.mark.ffmpeg
 def test_end_to_end_originals_and_cleanup(tmp_path, monkeypatch):
     if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):

@@ -1,4 +1,5 @@
 from pathlib import Path
+import logging
 import numpy as np
 import pytest
 from acoustic_sync.config import Config
@@ -109,6 +110,77 @@ def test_11025_alignment_across_chunk_boundary(tmp_path):
     assert len(result["groups"]) == 1
     positions = {m["media_id"]:m["offset_samples"] for m in result["groups"][0]["members"]}
     assert abs(positions["media-1"]-positions["media-0"]-offset) <= rate/25
+
+
+def stream_index_manifest(paths, indices):
+    manifest = manifest_for(paths)
+    for media, index in zip(manifest["media"], indices):
+        media["audio_streams"][0]["index"] = index
+        media["references"][0]["stream_index"] = index
+        media["references"][0]["id"] = f"{media['id']}:{index}"
+    return manifest
+
+
+def test_log_names_true_target_with_audio_stream_index_one(tmp_path, caplog):
+    rate = 22050
+    x = recording(22)
+    master, clip = tmp_path/"master.wav", tmp_path/"clip.wav"
+    write_wav(master, x)
+    write_wav(clip, x[round(3.375*rate):round(10.375*rate)])
+    manifest_path = tmp_path/"manifest.json"
+    atomic_json(manifest_path, stream_index_manifest([master, clip], [1, 1]))
+    caplog.set_level(logging.INFO, logger="acoustic_sync.matching")
+    match(manifest_path, tmp_path/"sync.json", serial_config())
+    messages = [record.getMessage() for record in caplog.records
+                if record.name == "acoustic_sync.matching"]
+    assert any("Match clip.wav -> master.wav" in message for message in messages), messages
+    assert not any("Match clip.wav -> clip.wav" in message for message in messages)
+
+
+def test_log_names_true_target_for_wav_stream_index_zero(tmp_path, caplog):
+    rate = 22050
+    x = recording(22)
+    dummy, master, clip = tmp_path/"dummy.wav", tmp_path/"master.wav", tmp_path/"clip.wav"
+    write_wav(dummy, recording(4, seed=6))
+    write_wav(master, x)
+    write_wav(clip, x[round(3.375*rate):round(10.375*rate)])
+    manifest_path = tmp_path/"manifest.json"
+    atomic_json(manifest_path, stream_index_manifest([dummy, master, clip], [1, 0, 0]))
+    caplog.set_level(logging.INFO, logger="acoustic_sync.matching")
+    match(manifest_path, tmp_path/"sync.json", serial_config())
+    messages = [record.getMessage() for record in caplog.records
+                if record.name == "acoustic_sync.matching"]
+    assert any("Match clip.wav -> master.wav" in message for message in messages), messages
+
+
+def test_local_acceptance_requires_uniqueness(monkeypatch):
+    from acoustic_sync.matching import tasks as tasks_module
+    candidate = {"a_stream": 1, "b_stream": 0, "offset_samples": 0, "support": 64,
+                 "span_seconds": 236.6, "alternative_support": 21}
+    local = {"verified": True, "reason": "verified_local", "offset_samples": 0,
+             "overlap_seconds": 239.0, "verification_coverage": 0.9, "correlation": 0.2,
+             "offset_spread_seconds": 0.02, "verified_interval_start_samples": 0,
+             "verified_interval_end_samples": 60 * 22050,
+             "verified_interval_start_seconds": 0.0, "verified_interval_end_seconds": 60.0}
+    references = [
+        {"media_id": "master", "stream_index": 0, "file_path": "master.wav"},
+        {"media_id": "clip", "stream_index": 0, "file_path": "clip.wav"},
+    ]
+    payload = {"index_path": "unused.sqlite", "stream_id": 1, "references": references,
+               "sample_rate": 22050, "frame_seconds": 1 / (30000 / 1001), "min_overlap": 1.0,
+               "confidence_threshold": 70.0, "cancel_path": None}
+    monkeypatch.setattr(tasks_module, "_READONLY_INDEX", object())
+    monkeypatch.setattr(tasks_module, "candidates", lambda *args, **kwargs: [dict(candidate)])
+    monkeypatch.setattr(tasks_module, "refine", lambda *args, **kwargs: dict(local))
+    record = tasks_module.match_reference(payload)["records"][0]
+    assert record["accepted"]
+    assert record["reason"] == "verified_local"
+
+    ambiguous = dict(candidate, alternative_support=60)
+    monkeypatch.setattr(tasks_module, "candidates", lambda *args, **kwargs: [ambiguous])
+    record = tasks_module.match_reference(payload)["records"][0]
+    assert not record["accepted"]
+    assert record["reason"] == "ambiguous_repeated_content"
 
 
 def test_parallel_matches_serial(tmp_path):

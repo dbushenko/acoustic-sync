@@ -15,6 +15,7 @@ from .alignment_graph import align
 from .cache import FingerprintCache, fingerprint_cache_key, read_fingerprints
 from .fingerprints import settings_for_sample_rate
 from .index import FingerprintIndex
+from .quality import build_activity_profile
 from .tasks import fingerprint_reference, match_reference, open_readonly_index, run_tasks
 
 log = logging.getLogger("acoustic_sync.matching")
@@ -133,6 +134,9 @@ def match(manifest_path: Path, sync_map_path: Path, config: Config, cancel: Canc
         index.connection.commit()
         cache.evict()
         fingerprinting_seconds = time.monotonic() - fingerprint_started
+        for ref in references:
+            cancel.check()
+            ref["activity_profile"] = build_activity_profile(ref["wav_path"], sample_rate, cancel)
         verification_started = time.monotonic()
         payloads = []
         for stream_id, ref in enumerate(references):
@@ -157,7 +161,8 @@ def match(manifest_path: Path, sync_map_path: Path, config: Config, cancel: Canc
             run_tasks(match_reference, payloads, workers, cancel, match_done,
                       initializer=open_readonly_index,
                       initargs=(str(Path(temporary.name) / "index.sqlite"),))
-        for stream_id, ref in enumerate(references):
+        media_by_id = {item["id"]: item for item in media}
+        for stream_id in range(len(references)):
             result = results.get(stream_id)
             if result is None:
                 raise RuntimeError(f"Missing matching result for stream {stream_id}")
@@ -165,9 +170,10 @@ def match(manifest_path: Path, sync_map_path: Path, config: Config, cancel: Canc
                      result["hypotheses"])
             for record in result["records"]:
                 matches.append(record)
-                other = references[record["b_stream"]]
-                log.info("Match %s -> %s offset=%+.6fs confidence=%.2f %s", Path(ref["file_path"]).name,
-                         Path(other["file_path"]).name, record["offset_seconds"], record["confidence"],
+                source = media_by_id[record["a_id"]]
+                target = media_by_id[record["b_id"]]
+                log.info("Match %s -> %s offset=%+.6fs confidence=%.2f %s", Path(source["file_path"]).name,
+                         Path(target["file_path"]).name, record["offset_seconds"], record["confidence"],
                          record["reason"])
         verification_seconds = time.monotonic() - verification_started
         # Multiple audio streams must agree before a media-level placement is trusted.
@@ -183,6 +189,21 @@ def match(manifest_path: Path, sync_map_path: Path, config: Config, cancel: Canc
                     record["accepted"] = False
                     record["reason"] = "ambiguous_stream_or_repeated_content_offsets"
         groups, aligned, unmatched, masters = align(media, matches, sample_rate, frame_seconds)
+        # Local-only acceptance is a review flag; only emit it for edges that
+        # survived stream-ambiguity and graph-cycle checks.
+        for record in matches:
+            if record["accepted"] and record["reason"] == "verified_local":
+                source = media_by_id[record["a_id"]]
+                target = media_by_id[record["b_id"]]
+                evidence = record["evidence"]
+                start = evidence["verified_interval_start_seconds"]
+                end = evidence["verified_interval_end_seconds"]
+                log.warning("Local-only sync %s -> %s: verified on %.3f-%.3fs of the reference stream",
+                            Path(source["file_path"]).name, Path(target["file_path"]).name, start, end)
+                warnings.append(
+                    f"Sync {Path(source['file_path']).name} -> {Path(target['file_path']).name} "
+                    f"is verified only on {start:.3f}-{end:.3f}s of the reference stream; "
+                    "drift or inconsistency outside that interval was not accepted.")
         sync = {"schema_version": VERSION, "sample_rate": sample_rate, "media": media, "matches": matches,
                 "groups": groups, "master_tracks": masters, "aligned_clips": aligned, "unmatched_clips": unmatched,
                 "warnings": warnings, "config": config.to_dict(), "statistics": {"fingerprints": total_hashes,

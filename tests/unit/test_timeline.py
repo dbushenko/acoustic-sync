@@ -67,6 +67,21 @@ class TimelineTests(unittest.TestCase):
         json.dumps(report)
         return ET.parse(self.path).getroot(), report
 
+    def test_sequence_name_default_custom_escaped_and_unicode(self):
+        root, _ = self.export(sync([media("cam")]))
+        self.assertEqual(root.findtext("sequence/name"), "Acoustic Sync")
+        name = '  Интервью: день 1 & <тест> "кавычки"  '
+        root, _ = self.export(sync([media("cam")]), timeline_name=name)
+        self.assertEqual(root.findtext("sequence/name"), name.strip())
+
+    def test_invalid_timeline_name_rejected_before_replacing_output(self):
+        data = sync([media("a")])
+        self.path.write_text("keep me", encoding="utf-8")
+        for value in ("", "   ", "bad\x01name", "x" * 201, None, 7):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                export_xml(data, self.path, timeline_name=value)
+            self.assertEqual(self.path.read_text(encoding="utf-8"), "keep me")
+
     def test_basic_source_metadata_and_paths(self):
         source = media("cam")
         root, report = self.export(sync([source], [group("take", ("cam", 0))]))

@@ -30,9 +30,11 @@ FFmpeg installation is an opt-in manual workflow input, `ffmpeg_smoke`. That Ubu
 
 On 2026-12-20 the complete local suite passed 181 tests plus 28 subtests, with one upstream deprecation warning involving Starlette/AnyIO. Browser QA previously passed for the 13-source rational-FPS partial-result workflow. Local `pip check`, exact dependency-closure validation, distribution build and package-asset checks passed in earlier validation. The Windows dev installer succeeded against an existing local venv without system dependency provisioning; macOS/Linux installers have only been syntax-checked. These results do not establish a successful CI matrix run. See the [validation report](validation-report.md), [installation scope](installation.md), and [Premiere checklist](premiere-validation.md).
 
+On 2026-12-21, after quality-ranked verification windows, trimmed-spread handling, local-only acceptance and the timeline-name option were added, the local suite passed 265 tests plus 34 subtests with one warning. This is a local result, not evidence of a CI matrix run.
+
 ## Measured matching benchmark
 
-`tests.performance.benchmark` supports `--workers`, `--cache-dir` and `--repeat`. The current measurement was recorded on 2026-12-20 (Linux 7.0.0-48, Python 3.14.4, 16 logical CPUs, NumPy 2.5.3, SciPy 1.18.1):
+`tests.performance.benchmark` supports `--workers`, `--cache-dir` and `--repeat`. The measurements in this section were recorded on 2026-12-20 and 2026-12-21, before the 2026-12-21 activity-profile, trimmed-spread, local-acceptance and timeline-name changes; they were not re-run for the current implementation. The first measurement was recorded on 2026-12-20 (Linux 7.0.0-48, Python 3.14.4, 16 logical CPUs, NumPy 2.5.3, SciPy 1.18.1):
 
 | Configuration | Elapsed | Peak RSS | Fingerprinting | Verification | Cache hits |
 | --- | --- | --- | --- | --- | --- |
@@ -72,4 +74,4 @@ python -m acoustic_sync match --manifest results/t11/e2/manifest.json --sync_map
 
 ## Design boundaries
 
-Maintain JSON-only stage boundaries, deterministic sample offsets, finite JSON numbers, strong-edge graph consistency and readable-media retention. Keep web imports optional. Add meaningful tests for timing math, multistream origins, cycle rejection, cancellation/cleanup containment, malformed contracts and export channel/link structure. Future work such as calibrated scoring or drift correction needs explicit acceptance criteria before being described as implemented.
+Maintain JSON-only stage boundaries, deterministic sample offsets, finite JSON numbers, strong-edge graph consistency and readable-media retention. Keep web imports optional. Add meaningful tests for timing math, multistream origins, cycle rejection, cancellation/cleanup containment, malformed contracts and export channel/link structure. Future work such as calibrated scoring or drift correction needs explicit acceptance criteria before being described as implemented. Local-only acceptance (`verified_local`) is a bounded confirmation of a recorded interval, not drift correction; it adds a review warning and never applies a speed change.
