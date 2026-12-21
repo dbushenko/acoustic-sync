@@ -47,6 +47,23 @@ The previous Windows measurement (7.156 seconds, 140.18 MiB, serial implementati
 
 An additional ad hoc check used a preserved local synthetic set of 20 sources, five to thirty minutes each (281 minutes total, six groups and two independent sources) from earlier work. With eight workers and the cache disabled, matching took 276.406 seconds (47.110 seconds fingerprinting, 229.286 seconds verification) and produced 18 accepted matches, 432 match records, six groups and two unmatched sources. The recorded serial baseline on the same environment was 1047.678 seconds with the same accepted-match/record/group/unmatched counts; after mapping media IDs to source paths, all 432 candidate records, accepted flags, reasons and offsets matched that baseline; group membership and the unmatched list also matched. The current branch does not contain that fixture generator, so this is supporting local evidence rather than a reproducible package benchmark.
 
+### Speedup measurement, 2026-12-21
+
+The same local 20-source synthetic control set (281 minutes total, six groups, two independent sources) was re-run on the same machine on 2026-12-21: Ubuntu 26.04.1, Linux 7.0.0-48 x86_64, AMD Ryzen 7 6800HS, 16 logical CPUs, 14 GiB RAM, Python 3.14.4, sqlite3 3.46.1, NumPy 2.5.3, SciPy 1.18.1, 8 workers, fingerprint cache disabled. Runs were started from the project root with:
+
+```bash
+python -m acoustic_sync match --manifest results/t11/e2/manifest.json --sync_map <new file> \
+  --workers 8 --no-fingerprint-cache --fps 25 --min-overlap 1.0 --confidence-threshold 70 --sample-rate 22050
+```
+
+| Run | matching_seconds | fingerprinting_seconds | verification_seconds | Peak RSS (process tree) |
+| --- | --- | --- | --- | --- |
+| Reference, 2026-12-20 | 276.4055 s | 47.1101 s | 229.2861 s | not recorded |
+| Baseline, unchanged code HEAD `ba26168` | 242.2778 s | 42.1026 s | 200.1705 s | 2439.9 MiB |
+| Speedup branch, optimized matching | 116.7060 s | 39.8756 s | 76.8272 s | 2392.2 MiB |
+
+`matching_seconds` is 57.78% below the reference and 51.83% below the baseline; peak RSS of the parent plus worker processes is 0.98x the baseline. Both new runs used eight workers and `--no-fingerprint-cache`. The optimized run's `sync_map` matched the reference in every field except the three timings (432 match records, 18 accepted matches, six groups, two unmatched sources, 3,345,157 fingerprints); it exits with code 2 because of the two unmatched sources. The baseline, optimized run, comparison reports and process metrics are saved under the untracked local directory `sdlc-runs/20261221-0847/` (`baseline/` and `after/`); they are not part of the repository. This remains one local synthetic control set on one machine, not a universal benchmark or a Premiere accuracy guarantee.
+
 ## Package checks
 
 `python scripts/check-package.py` verifies installed schemas and web assets; run from outside the checkout after installing a built wheel to avoid source-tree masking. Build both distribution formats so the wheel rebuilt from the sdist exercises resource inclusion. `MANIFEST.in` includes docs, installer/launcher and verification scripts, requirements, tests and fixture generators, JSON schemas and static web assets in the source distribution. The wheel contains only `acoustic_sync` and distribution metadata; tests and fixture generators are intentionally excluded.
